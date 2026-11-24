@@ -20,6 +20,10 @@ export type Daily5ScreenProps = {
   /** Where the browser can remember a pool's folder (D5-14). */
   folders?: FolderActions;
   onSend: (send: { cardId: string; recipientId: string; note: string }) => void;
+  /** The send sheet's reassurance line, if it shows this time (D5-15). */
+  reassurance?: string | null;
+  /** The send sheet was closed without sending. */
+  onCancelSend?: () => void;
   nav: NavProps;
   /** While today's set is still being picked. */
   loading?: boolean;
@@ -33,8 +37,8 @@ export type Daily5ScreenProps = {
 };
 
 /** Daily 5 (docs/specs/daily5.md): today's five polaroids, the send sheet, and the photo pools. */
-export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles, folders, onSend, nav, loading, onMailbox, onGift, toast, onDismissToast }: Daily5ScreenProps) {
-  const [sending, setSending] = useState<Daily5Card | null>(null);
+export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles, folders, onSend, reassurance, onCancelSend, nav, loading, onMailbox, onGift, toast, onDismissToast }: Daily5ScreenProps) {
+  const [sending, setSending] = useState<(Daily5Card & { pick?: string }) | null>(null);
   const [flying, setFlying] = useState<{ key: number; src: string; color?: string } | null>(null);
   const landed = useCallback(() => setFlying(null), []);
 
@@ -53,7 +57,7 @@ export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles,
 
       <div style={{ display: "flex", flexDirection: "column", gap: s(30), padding: `0 ${s(14)} ${s(30)}` }}>
         {cards.map((card, i) => (
-          <Polaroid key={card.id} card={card} index={i} onSend={() => setSending(card)} onMailbox={onMailbox && (() => onMailbox(card.id))} onGift={onGift && (() => onGift(card.id))} />
+          <Polaroid key={card.id} card={card} index={i} onSend={() => setSending(card)} onPlan={card.plan && (() => setSending({ ...card, pick: card.plan!.to }))} onMailbox={onMailbox && (() => onMailbox(card.id))} onGift={onGift && (() => onGift(card.id))} />
         ))}
         {!loading && cards.length === 0 && (
           <p data-tour="d5-empty" style={{ margin: `${s(8)} ${s(6)} 0`, fontFamily: FRAUNCES, fontStyle: "italic", fontSize: s(16), lineHeight: 1.4, color: "#3F4664" }}>
@@ -67,7 +71,12 @@ export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles,
         <SendSheet
           photo={sending}
           recipients={recipients}
-          onCancel={() => setSending(null)}
+          reassurance={reassurance}
+          initialPick={sending.pick}
+          onCancel={() => {
+            setSending(null);
+            onCancelSend?.();
+          }}
           onSend={(recipientId, note) => {
             onSend({ cardId: sending.id, recipientId, note });
             const to = [...recipients.closest, ...recipients.others, ...recipients.people].find((p) => p.id === recipientId);

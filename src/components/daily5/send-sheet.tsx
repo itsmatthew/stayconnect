@@ -8,6 +8,10 @@ import type { RecipientSections } from "./types";
 type SendSheetProps = {
   photo: { src: string; alt: string };
   recipients: RecipientSections;
+  /** One line telling the sender the truth: they'll like it more than you think (D5-15). */
+  reassurance?: string | null;
+  /** Already picked, from a plan (PLAN-5). */
+  initialPick?: string;
   onCancel: () => void;
   onSend: (recipientId: string, note: string) => void;
 };
@@ -19,11 +23,11 @@ const SECTIONS = [
 ] as const;
 
 /** Step 1–2 of the reference: choose who (one circle, group or person), say what you remember (D5-11), send. */
-export function SendSheet({ photo, recipients, onCancel, onSend }: SendSheetProps) {
+export function SendSheet({ photo, recipients, reassurance, initialPick, onCancel, onSend }: SendSheetProps) {
   const titleId = useId();
   const noteId = useId();
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(initialPick ?? null);
   const [note, setNote] = useState("");
   const q = query.trim().toLowerCase();
   const match = (p: Party) => p.name.toLowerCase().includes(q);
@@ -88,6 +92,10 @@ export function SendSheet({ photo, recipients, onCancel, onSend }: SendSheetProp
             </svg>
           </button>
         </div>
+
+        {reassurance && (
+          <p style={{ margin: `${s(-2)} ${s(4)} 0`, fontFamily: FRAUNCES, fontStyle: "italic", fontWeight: 600, fontSize: s(13.5), lineHeight: 1.35, color: "#3F4664" }}>{reassurance}</p>
+        )}
 
         <input
           type="search"
