@@ -137,6 +137,36 @@ describe("checkout (GIFT-14)", () => {
     expect(payment.charges()).toBe(1);
   });
 
+  it("says so when sending throws, instead of staying on Sending…, and sends on a retry", async () => {
+    const payment = localPayment({ wait: async () => {} });
+    let fail = true;
+    renderMe(payment, () => ({
+      deliver: async () => {
+        if (fail) return Promise.reject(new Error("offline"));
+      },
+    }));
+    await toWrap();
+    const setItem = Storage.prototype.setItem;
+    // Storage full: the save after paying throws.
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k === giftsKey(".demo") && fail && v.includes('"paid"')) throw new Error("QuotaExceededError");
+      return setItem.call(this, k, v);
+    };
+    try {
+      tap(/^Send to Leo/);
+      fireEvent.click(await within(checkout()).findByRole("button", { name: "Send to Leo · $0.99" }));
+      expect(await within(checkout()).findByText("Something went wrong, and it didn’t send. Try again in a moment.")).toBeTruthy();
+      fail = false;
+      const retry = within(checkout()).getByRole("button", { name: /^Try again/ });
+      expect((retry as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(retry);
+      expect(await screen.findByRole("heading", { name: "On its way to Leo" })).toBeTruthy();
+      expect(payment.charges()).toBe(1);
+    } finally {
+      Storage.prototype.setItem = setItem;
+    }
+  });
+
   it("Cancel goes back to the gift", async () => {
     renderMe();
     await toWrap();
