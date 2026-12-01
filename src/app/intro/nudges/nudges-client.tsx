@@ -50,7 +50,7 @@ type Flow = { friendId: string; kind: ReachKind; selected?: string; note: string
  * The nudges that come by themselves (docs/specs/nudges.md, NUDGE-8 to NUDGE-17): the Sunday check-in first, then a due
  * reach-out nudge, one at a time, only while nothing else is showing. `checkInNow` opens the check-in at once (NUDGE-3).
  */
-export function NudgesHost({ deps, checkInNow, onOpenSettings }: { deps: NudgeDeps; checkInNow: number; onOpenSettings: () => void }) {
+export function NudgesHost({ deps, checkInNow, onOpenSettings, onShowing }: { deps: NudgeDeps; checkInNow: number; onOpenSettings: () => void; /** Told whether something is up, so nothing else comes over it (PLAN-6). */ onShowing?: (on: boolean) => void }) {
   const { state, loaded, now, friends, chat } = deps;
   const [open, setOpen] = useState<Open | null>(null);
   const [asked, setAsked] = useState(checkInNow);
@@ -78,11 +78,13 @@ export function NudgesHost({ deps, checkInNow, onOpenSettings }: { deps: NudgeDe
     }
   }
 
-  return <Showing open={open} setOpen={setOpen} deps={deps} onOpenSettings={onOpenSettings} />;
+  return <Showing open={open} setOpen={setOpen} deps={deps} onOpenSettings={onOpenSettings} onShowing={onShowing} />;
 }
 
-function Showing({ open, setOpen, deps, onOpenSettings }: { open: Open | null; setOpen: (o: Open | null) => void; deps: NudgeDeps; onOpenSettings: () => void }) {
+function Showing({ open, setOpen, deps, onOpenSettings, onShowing }: { open: Open | null; setOpen: (o: Open | null) => void; deps: NudgeDeps; onOpenSettings: () => void; onShowing?: (on: boolean) => void }) {
   const { dispatch } = deps;
+  const up = !!open;
+  useEffect(() => onShowing?.(up), [up, onShowing]);
   // The sheet's slots, and every earlier one this week, are shown now, so missed ones never pile up (NUDGE-8).
   const slots = open?.kind === "reach" ? open.slots.join(",") : "";
   useEffect(() => {

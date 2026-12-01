@@ -2,7 +2,7 @@ import type { Party } from "../home/types";
 
 export type PoolId = "mine" | "family";
 
-export type Daily5Card = { id: string; src: string; alt: string; dateLabel: string };
+export type Daily5Card = { id: string; src: string; alt: string; dateLabel: string; /** Your plan for a photo like this (docs/specs/plans.md, PLAN-5): who, and the button's words. */ plan?: { to: string; label: string } };
 
 export type PoolView = {
   id: PoolId;
