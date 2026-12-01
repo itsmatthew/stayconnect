@@ -258,6 +258,32 @@ describe("drop in a mailbox (MAIL-2 to MAIL-5)", () => {
   });
 });
 
+describe("a drop that fails (MAIL-8)", () => {
+  it("says so instead of staying busy, and drops on a retry", async () => {
+    const setItem = Storage.prototype.setItem;
+    let fail = true;
+    // Storage full: recording the drop throws.
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k === dropsKey(".demo") && fail) throw new Error("QuotaExceededError");
+      return setItem.call(this, k, v);
+    };
+    try {
+      await openDrop();
+      search("kate");
+      fireEvent.click(await within(sheet()).findByRole("button", { name: /^Kate Morgan/ }));
+      tap("Drop in Kate Morgan’s mailbox");
+      expect(await within(sheet()).findByText("Something went wrong, and it wasn’t dropped. Try again in a moment.")).toBeTruthy();
+      const button = within(sheet()).getByRole("button", { name: "Drop in Kate Morgan’s mailbox" }) as HTMLButtonElement;
+      expect(button.disabled).toBe(false);
+      fail = false;
+      fireEvent.click(button);
+      expect(await screen.findByRole("heading", { name: "In Kate Morgan’s mailbox" })).toBeTruthy();
+    } finally {
+      Storage.prototype.setItem = setItem;
+    }
+  });
+});
+
 describe("let people find me by name (MAIL-7)", () => {
   it("is on by default, and turns off, kept", async () => {
     renderTab("Me");
