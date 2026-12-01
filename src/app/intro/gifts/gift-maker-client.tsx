@@ -49,12 +49,14 @@ type GiftMakerClientProps = {
 };
 
 /** Where checkout is: not open, ready, paying, or back with what went wrong. */
-type Checkout = "ready" | "sending" | "failed" | "pending" | "deliveryFailed";
+type Checkout = "ready" | "sending" | "failed" | "pending" | "deliveryFailed" | "error";
 
 const MESSAGES: Partial<Record<Checkout, string>> = {
   failed: "Payment didn’t go through. Your gift is saved.",
   pending: "Waiting for the purchase to be approved. Your gift is saved.",
   deliveryFailed: "It’s paid for, but it didn’t send. Your gift is saved.",
+  // Saving may be what failed, so it doesn't promise the gift is saved.
+  error: "Something went wrong, and it didn’t send. Try again in a moment.",
 };
 
 /** The person or group a gift is for, as a party the views can draw. */
@@ -148,10 +150,21 @@ export function GiftMakerClient({ gift, dispatch, onClose, friends, groups, plac
   const price = product?.displayPrice;
   const paid = gift.status === "paid";
   const buttonLabel =
-    checkout === "sending" ? "Sending…" : !price ? "…" : checkout === "failed" || checkout === "pending" ? `Try again · ${price}` : checkout === "deliveryFailed" || paid ? (checkout === "deliveryFailed" ? "Try again" : `Send to ${name}`) : `Send to ${name} · ${price}`;
+    checkout === "sending"
+      ? "Sending…"
+      : !price
+        ? "…"
+        : checkout === "failed" || checkout === "pending" || (checkout === "error" && !paid)
+          ? `Try again · ${price}`
+          : checkout === "deliveryFailed" || checkout === "error"
+            ? "Try again"
+            : paid
+              ? `Send to ${name}`
+              : `Send to ${name} · ${price}`;
   const pay = async () => {
     setCheckout("sending");
-    const result = await onSend();
+    // Never left on "Sending…": anything that throws on the way is a "try again" (GIFT-15).
+    const result = await onSend().catch(() => ({ kind: "error" as const }));
     if (!result) return setCheckout("ready");
     if (result.kind === "sent") {
       setCheckout(null);

@@ -83,11 +83,14 @@ export function DropClient({ photo, from, now, onClose, directory, mail, share, 
     setBusy(true);
     setProblem(undefined);
     const to = picked.row.kind === "phone" ? { kind: "phone" as const, phone: picked.to } : { kind: "person" as const, id: picked.to };
-    const outcome = await mail.drop({ to, photoId: photo.id, takenAt: photo.takenAt, from, at: now(), outside: picked.outside });
+    // Never left busy: a drop that throws says so, and can be tried again.
+    const outcome = await mail.drop({ to, photoId: photo.id, takenAt: photo.takenAt, from, at: now(), outside: picked.outside }).catch(() => undefined);
     setBusy(false);
+    if (!outcome) return setProblem("Something went wrong, and it wasn’t dropped. Try again in a moment.");
     if (outcome.kind === "invitesUnavailable") return setProblem("They're not on Now & Then yet, and invites aren't open yet.");
     if (outcome.kind === "notAccepting") return setProblem(picked.row.kind === "phone" ? "This number isn't taking drops right now." : `${picked.label} isn't taking drops right now.`);
-    if (outcome.kind === "invite") await share.share({ url: outcome.link, text: INVITE_TEXT });
+    // The drop is made, so a share sheet that fails still ends on the scene, which has "Share again".
+    if (outcome.kind === "invite") await share.share({ url: outcome.link, text: INVITE_TEXT }).catch(() => undefined);
     setDone({ outcome, picked });
   };
 
