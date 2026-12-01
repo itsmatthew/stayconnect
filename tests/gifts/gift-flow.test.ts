@@ -93,6 +93,26 @@ describe("sending a gift (GIFT-14, GIFT-15)", () => {
     expect(payment.calls()).toBe(1);
   });
 
+  it("hands back an error instead of throwing when saving or paying throws, and a retry charges once", async () => {
+    const payment = scripted(["paid"]);
+    const { d, saved } = deps(payment);
+    let failSave = true;
+    const store = { ...d.store, save: async (g: Gift) => (failSave && g.status === "paid" ? Promise.reject(new Error("quota")) : d.store.save(g)) };
+    const first = await sendGift(ready(), { ...d, store });
+    expect(first.kind).toBe("error");
+    failSave = false;
+    expect((await sendGift(first.gift, { ...d, store })).kind).toBe("sent");
+    expect(payment.charges()).toBe(1);
+    expect(saved.at(-1)?.status).toBe("sent");
+  });
+
+  it("hands back an error when the payment itself throws, and keeps the gift unsent", async () => {
+    const { d } = deps({ ...scripted([]), pay: async () => Promise.reject(new Error("offline")) });
+    const result = await sendGift(ready(), d);
+    expect(result.kind).toBe("error");
+    expect(result.gift.status).not.toBe("sent");
+  });
+
   it("charges once for a group, delivers a copy to each member but the sender, and hands back the sender's own", async () => {
     const payment = scripted(["paid"]);
     const delivered: string[][] = [];
