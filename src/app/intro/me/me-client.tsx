@@ -1,5 +1,6 @@
 "use client";
 
+import { placesLine } from "../onboarding/about";
 import { useState } from "react";
 import type { NavProps } from "@/components/home/main-nav";
 import { MeScreen } from "@/components/me/me-screen";
@@ -61,6 +62,8 @@ type MeClientProps = {
   /** Opens Nudges & check-ins (docs/specs/nudges.md, NUDGE-1). */
   onNudges?: () => void;
   onPlans?: () => void;
+  /** Where you grew up, from the onboarding questions (ONB-26). */
+  grewUp?: readonly string[];
 };
 
 const MAILBOX_OPTIONS: readonly { id: WhoCanDrop; label: string }[] = [
@@ -70,8 +73,8 @@ const MAILBOX_OPTIONS: readonly { id: WhoCanDrop; label: string }[] = [
 ];
 
 /** Your own 65 for the chosen year (docs/specs/me.md). Other people's posts never fill your slots. */
-export function MeClient({ data, now, store, nav, gifts, findMe, mailboxSetting, received = [], startOnShelf = false, landing, profile, onNudges, onPlans }: MeClientProps) {
-  const header = useProfileHeader(profile, data.senderName, now);
+export function MeClient({ data, now, store, nav, gifts, findMe, mailboxSetting, received = [], startOnShelf = false, landing, profile, onNudges, onPlans, grewUp = [] }: MeClientProps) {
+  const header = useProfileHeader(profile, data.senderName, now, grewUp);
   const [looking, setLooking] = useState<string | null>(null);
   const lookingAt = looking ? received.find((g) => g.id === looking) : undefined;
   const gift = useGiftMaker(gifts, { now, nav });
@@ -107,7 +110,7 @@ const noProfile: { store: ProfileStore; photos: ProfilePhotos } = {
 };
 
 /** The profile above your posts, and the memory sheet when one is open (ME-5 to ME-8). */
-function useProfileHeader(deps: MeClientProps["profile"], senderName: string, now: () => number) {
+function useProfileHeader(deps: MeClientProps["profile"], senderName: string, now: () => number, grewUp: readonly string[]) {
   const { store, photos } = deps ?? noProfile;
   const [p, dispatch] = useProfile(store);
   const [editing, setEditing] = useState<number | null>(null);
@@ -124,8 +127,9 @@ function useProfileHeader(deps: MeClientProps["profile"], senderName: string, no
     photos.save(which === "now" ? LAST : FIRST, (async () => ({ image: await photos.crop(await photos.decode(file), undefined, PHOTO_MAX), caption: "" }))());
 
   const props = deps && {
-    // TODO(server): your profile's name, from `GET /api/me`.
+    // Your name from the onboarding questions (ONB-24). TODO(server): your profile's name, from `GET /api/me`.
     name: senderName || "you",
+    grewUp: grewUp.length ? `Grew up in ${placesLine(grewUp)}` : undefined,
     now: photos.get(LAST)?.src,
     then: photos.get(FIRST)?.src,
     onPick: pickHeader,
