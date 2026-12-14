@@ -36,7 +36,7 @@ function memoryPlans(start: PlanState = emptyPlans): PlanStore & { saved: PlanSt
   return s;
 }
 /** No reach-out nudges, so only plans come up. */
-const noNudges: NudgeStore = { load: async () => ({ ...emptyNudges, settings: { ...emptyNudges.settings, perWeek: 0 } }), save: async () => {} };
+const noNudges: NudgeStore = { load: async () => ({ ...emptyNudges, settings: { ...emptyNudges.settings, reachOut: false } }), save: async () => {} };
 
 type Opts = { now?: number; tab?: "Circles" | "Me" | "Daily 5"; plans?: PlanStore; photos?: string };
 const renderApp = ({ now = SUNDAY_NOON, tab = "Circles", plans = memoryPlans(), photos = `plan-photos-${++n}` }: Opts = {}) =>

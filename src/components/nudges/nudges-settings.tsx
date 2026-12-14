@@ -5,7 +5,6 @@ import { faceGradient } from "../messages/avatar";
 import { CARD, Kicker, Line988, MUTED, RED, SCREEN, Switch, useEscape } from "./parts";
 
 export type PickPerson = { id: string; name: string; look: FriendLook; picked: boolean };
-export type PerWeekChoice = 0 | 1 | 2;
 
 type Props = {
   people: readonly PickPerson[];
@@ -14,18 +13,18 @@ type Props = {
   sunday: boolean;
   onSunday: (on: boolean) => void;
   onCheckInNow: () => void;
-  perWeek: PerWeekChoice;
-  onPerWeek: (n: PerWeekChoice) => void;
+  /** Reach-out nudges on or off (NUDGE-4). */
+  reachOut: boolean;
+  onReachOut: (on: boolean) => void;
   freqNote: string;
   quiet: boolean;
   onQuiet: (on: boolean) => void;
   onBack: () => void;
 };
 
-const FREQ_LABELS: readonly [PerWeekChoice, string][] = [
-  [0, "off"],
-  [1, "1 a week"],
-  [2, "2 a week"],
+const REACH_LABELS: readonly [boolean, string][] = [
+  [false, "off"],
+  [true, "on"],
 ];
 
 /** Me → Nudges & check-ins (docs/specs/nudges.md, NUDGE-1 to NUDGE-6), from UxNudges.dc.html. */
@@ -105,10 +104,10 @@ export function NudgesSettings(p: Props) {
             <span id="nudges-freq">Reach-out nudges</span>
           </Kicker>
           <div role="radiogroup" aria-labelledby="nudges-freq" style={{ display: "flex", marginTop: s(10), padding: s(3), borderRadius: 999, border: `${s(2)} solid #1E2547`, background: CARD }}>
-            {FREQ_LABELS.map(([n, label]) => {
-              const on = p.perWeek === n;
+            {REACH_LABELS.map(([n, label]) => {
+              const on = p.reachOut === n;
               return (
-                <button key={n} type="button" role="radio" aria-checked={on} onClick={() => p.onPerWeek(n)} style={{ flex: 1, height: s(36), minHeight: 44, border: 0, borderRadius: 999, background: on ? "#1E2547" : "transparent", color: on ? "#FFF6DA" : NAVY, fontFamily: FRAUNCES, fontStyle: "italic", fontWeight: 600, fontSize: s(16), transition: "background .2s", cursor: "pointer" }}>
+                <button key={label} type="button" role="radio" aria-checked={on} onClick={() => p.onReachOut(n)} style={{ flex: 1, height: s(36), minHeight: 44, border: 0, borderRadius: 999, background: on ? "#1E2547" : "transparent", color: on ? "#FFF6DA" : NAVY, fontFamily: FRAUNCES, fontStyle: "italic", fontWeight: 600, fontSize: s(16), transition: "background .2s", cursor: "pointer" }}>
                   {label}
                 </button>
               );
