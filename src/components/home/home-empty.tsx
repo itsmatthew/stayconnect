@@ -1,46 +1,39 @@
 import { CircleToggle, type CirclesView } from "./circle-toggle";
-import { FRAUNCES, NAVY, s } from "./units";
+import { CREAM, FRAUNCES, KARLA, NAVY, s } from "./units";
 import type { NavProps } from "./main-nav";
 import { TabFrame } from "../shell/tab-frame";
-import { TapHint } from "../onboarding/tap-hint";
 
 type HomeEmptyProps = {
   nav: NavProps;
+  /** "Start a circle" (docs/specs/onboarding.md, ONB-7). */
+  onStartCircle: () => void;
+  /** "or send someone a memory": Daily 5. */
   onDaily5: () => void;
   view: CirclesView;
   onViewChange: (v: CirclesView) => void;
-  /** A welcome letter is waiting: point to your circle (docs/specs/onboarding.md, ONB-2). */
-  startHere?: boolean;
+  /** The welcome letter is new: a card that opens it (docs/specs/onboarding.md, ONB-2). */
+  onOpenLetter?: () => void;
 };
 
-/** Home with no circles yet (docs/specs/home.md, HOME-12): one young sapling, and a way to send a first memory. The toggle still leads to Your circle. */
-export function HomeEmpty({ nav, onDaily5, view, onViewChange, startHere = false }: HomeEmptyProps) {
+/** Home with no circles yet (docs/specs/home.md, HOME-12): one young sapling, "Start a circle", and a way to send a first memory. The toggle still leads to Your circle. */
+export function HomeEmpty({ nav, onStartCircle, onDaily5, view, onViewChange, onOpenLetter }: HomeEmptyProps) {
   return (
     <TabFrame nav={nav}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: `${s(24)} ${s(28)} ${s(32)}`, textAlign: "center" }}>
         <CircleToggle value={view} onChange={onViewChange} />
-        {startHere ? (
-          <div style={{ position: "relative", height: s(48), width: "100%" }}>
-            {/* Under the toggle's "your circle" half, its arrow pointing up at it. */}
-            <TapHint title="Start here" style={{ position: "absolute", left: "50%", top: s(10), zIndex: 2, translate: `${s(-6)} 0` }}>
-              Tap <b>your circle</b> to see your tree.
-            </TapHint>
-          </div>
-        ) : (
-          <div style={{ height: s(48) }} />
-        )}
+        {onOpenLetter ? <LetterCard onOpen={onOpenLetter} /> : <div style={{ height: s(48) }} />}
         <Sapling />
-        <p style={{ margin: `${s(22)} 0 0`, fontFamily: FRAUNCES, fontWeight: 700, fontSize: s(20), lineHeight: 1.3, letterSpacing: s(-0.2) }}>
-          Your circles grow when someone sends you a memory — or send one first
+        <p style={{ margin: `${s(22)} 0 0`, maxWidth: s(330), fontFamily: FRAUNCES, fontWeight: 700, fontSize: s(20), lineHeight: 1.3, letterSpacing: s(-0.2) }}>
+          Start a circle with the people you’re closest to, or wait for someone to send you a memory.
         </p>
         <button
           type="button"
-          onClick={onDaily5}
+          onClick={onStartCircle}
           style={{
             marginTop: s(24),
-            height: s(44),
-            padding: `0 ${s(22)}`,
-            borderRadius: s(22),
+            height: s(48),
+            padding: `0 ${s(28)}`,
+            borderRadius: s(24),
             border: `${s(2)} solid ${NAVY}`,
             background: "#4E7A5C",
             color: "#FFF6DA",
@@ -48,14 +41,68 @@ export function HomeEmpty({ nav, onDaily5, view, onViewChange, startHere = false
             fontFamily: FRAUNCES,
             fontStyle: "italic",
             fontWeight: 700,
-            fontSize: s(16),
+            fontSize: s(17),
             cursor: "pointer",
           }}
         >
-          Go to Daily 5
+          Start a circle
+        </button>
+        <button
+          type="button"
+          onClick={onDaily5}
+          style={{ marginTop: s(14), padding: s(6), border: "none", background: "none", color: NAVY, fontFamily: KARLA, fontWeight: 700, fontSize: s(15), textDecoration: "underline", textUnderlineOffset: s(3), cursor: "pointer" }}
+        >
+          or send someone a memory
         </button>
       </div>
     </TabFrame>
+  );
+}
+
+/** The welcome letter is waiting (ONB-2): a sealed envelope and a button that opens it right here. */
+function LetterCard({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div
+      className="hm-letter-card"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: s(14),
+        width: "100%",
+        maxWidth: s(340),
+        margin: `${s(18)} 0 ${s(14)}`,
+        padding: s(14),
+        borderRadius: s(18),
+        border: `${s(2)} solid ${NAVY}`,
+        background: CREAM,
+        boxShadow: `0 ${s(3)} 0 ${NAVY}`,
+        textAlign: "left",
+      }}
+    >
+      <Envelope />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p style={{ margin: 0, fontFamily: FRAUNCES, fontWeight: 700, fontSize: s(17), lineHeight: 1.2 }}>A letter is waiting for you</p>
+        <p style={{ margin: `${s(4)} 0 ${s(10)}`, fontFamily: KARLA, fontSize: s(13.5), lineHeight: 1.35 }}>From Harrison &amp; Jackson: what Now &amp; Then is, and how to start.</p>
+        <button
+          type="button"
+          onClick={onOpen}
+          style={{ height: s(36), padding: `0 ${s(16)}`, borderRadius: s(18), border: `${s(2)} solid ${NAVY}`, background: "#B5413A", color: "#FFF6DA", fontFamily: FRAUNCES, fontStyle: "italic", fontWeight: 700, fontSize: s(15), cursor: "pointer" }}
+        >
+          Open your letter
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A small sealed envelope with a red wax seal. */
+function Envelope() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 64 48" style={{ width: s(64), height: s(48), flex: "none" }}>
+      <rect x="2" y="4" width="60" height="40" rx="4" fill="#F4E6C4" stroke={NAVY} strokeWidth="2" />
+      <path d="M3 6L32 28L61 6" fill="none" stroke={NAVY} strokeWidth="2" strokeLinejoin="round" />
+      <circle cx="32" cy="28" r="6" fill="#B5413A" stroke={NAVY} strokeWidth="1.5" />
+    </svg>
   );
 }
 
