@@ -5,7 +5,7 @@ import type { Ring } from "@/components/circle/types";
 import type { Friend } from "@/components/home/types";
 import { CheckInCard } from "@/components/nudges/check-in";
 import { NudgesSettings } from "@/components/nudges/nudges-settings";
-import { PICKED, ReachOutSent, ReachOutShare, ReachOutSheet, type ReachKind } from "@/components/nudges/reach-out";
+import { PICKED, ReachOutSent, ReachOutShare, ReachOutSheet } from "@/components/nudges/reach-out";
 import { photoDate } from "../daily5/photo-date";
 import type { PhotoStore } from "../daily5/photo-store";
 import { fileKey } from "../daily5/import-photos";
@@ -14,17 +14,13 @@ import { conversationId, type ChatAction, type ChatState } from "../messages/con
 import { usePhotoUrls } from "../messages/use-photo-urls";
 import { usePickedPhoto } from "../use-picked-photo";
 import { checkInReducer, MOODS, ROUGH_TEXT, type CheckInState, type Mood } from "./check-in";
-import { ACTION_LABELS, reachOutPeople, sharedMemories, type ReachRow } from "./reach-out";
-import { checkInDue, dueReachOut, passedSlots, weekKey } from "./schedule";
-import { FREQ_NOTES, orderPeople, pickNote } from "./settings";
+import { reachOutPeople, sharedMemories } from "./reach-out";
+import { checkInDue, dueReachOut, reachBase, weekKey } from "./schedule";
+import { orderPeople, pickNote, REACH_NOTES } from "./settings";
+import { startersFor, themeAt, THEMES, type ReachTheme } from "./themes";
 import type { NudgeAction, NudgeState } from "./state";
 
 const MINUTE = 60_000;
-const STARTERS: Record<ReachKind, readonly string[]> = {
-  memory: ["remember when…", "still think about this", "we need to do this again"],
-  throwback: ["remember when…", "still think about this", "we need to do this again"],
-  plans: ["want to grab food this week?", "free this weekend?", "we should get something on the calendar"],
-};
 
 export type NudgeDeps = {
   state: NudgeState;
@@ -43,15 +39,17 @@ export type NudgeDeps = {
   free: boolean;
 };
 
-type Open = { kind: "checkIn"; due: boolean; at: CheckInState } | { kind: "reach"; rows: ReachRow[]; done: string[]; flow?: Flow; sent?: string; slots: readonly string[] };
-type Flow = { friendId: string; kind: ReachKind; selected?: string; note: string };
+/** A reach-out nudge: its theme, who came up, and when it showed (`at`). */
+type Open = { kind: "checkIn"; due: boolean; at: CheckInState } | { kind: "reach"; theme: ReachTheme; people: string[]; done: string[]; flow?: Flow; sent?: string; at: number };
+/** `from`: the starter you tapped, so changed words can be kept for this friend (NUDGE-19). */
+type Flow = { friendId: string; selected?: string; note: string; from?: { base: string; text: string } };
 
 /**
  * The nudges that come by themselves (docs/specs/nudges.md, NUDGE-8 to NUDGE-17): the Sunday check-in first, then a due
  * reach-out nudge, one at a time, only while nothing else is showing. `checkInNow` opens the check-in at once (NUDGE-3).
  */
-export function NudgesHost({ deps, checkInNow, onOpenSettings }: { deps: NudgeDeps; checkInNow: number; onOpenSettings: () => void }) {
-  const { state, loaded, now, friends, chat } = deps;
+export function NudgesHost({ deps, checkInNow, onOpenSettings, onShowing }: { deps: NudgeDeps; checkInNow: number; onOpenSettings: () => void; /** Told whether something is up, so nothing else comes over it (PLAN-6). */ onShowing?: (on: boolean) => void }) {
+  const { state, loaded, now, friends, chat, dispatch } = deps;
   const [open, setOpen] = useState<Open | null>(null);
   const [asked, setAsked] = useState(checkInNow);
   // Due times pass while the app is open: look again every minute.
@@ -68,26 +66,34 @@ export function NudgesHost({ deps, checkInNow, onOpenSettings }: { deps: NudgeDe
   }
 
   const t = now();
+  // The first reach-out nudge is counted from the first time nudges load (NUDGE-8).
+  const started = state.log.startedAt !== undefined;
+  useEffect(() => {
+    if (loaded && !started) dispatch({ type: "start", at: now() });
+  }, [loaded, started, dispatch, now]);
+
   if (!open && loaded && deps.free) {
     if (checkInDue(t, state.settings, state.log)) {
       setOpen({ kind: "checkIn", due: true, at: { step: "ask" } });
     } else if (friends.length && dueReachOut(t, state.settings, state.log)) {
-      // With nobody to suggest yet, it stays due and may come later in the week.
-      const rows = reachOutPeople(friends, chat, t);
-      if (rows.length) setOpen({ kind: "reach", rows, done: [], slots: passedSlots(t, state.settings) });
+      // With nobody to suggest yet, it stays due.
+      const people = reachOutPeople(friends, chat, t, `reach:${reachBase(state.log)}`);
+      if (people.length) setOpen({ kind: "reach", theme: themeAt(state.log.reachCount), people, done: [], at: t });
     }
   }
 
-  return <Showing open={open} setOpen={setOpen} deps={deps} onOpenSettings={onOpenSettings} />;
+  return <Showing open={open} setOpen={setOpen} deps={deps} onOpenSettings={onOpenSettings} onShowing={onShowing} />;
 }
 
-function Showing({ open, setOpen, deps, onOpenSettings }: { open: Open | null; setOpen: (o: Open | null) => void; deps: NudgeDeps; onOpenSettings: () => void }) {
+function Showing({ open, setOpen, deps, onOpenSettings, onShowing }: { open: Open | null; setOpen: (o: Open | null) => void; deps: NudgeDeps; onOpenSettings: () => void; onShowing?: (on: boolean) => void }) {
   const { dispatch } = deps;
-  // The sheet's slots, and every earlier one this week, are shown now, so missed ones never pile up (NUDGE-8).
-  const slots = open?.kind === "reach" ? open.slots.join(",") : "";
+  const up = !!open;
+  useEffect(() => onShowing?.(up), [up, onShowing]);
+  // A reach-out nudge has shown: the next is counted from now, with the next theme (NUDGE-8).
+  const reachedAt = open?.kind === "reach" ? open.at : undefined;
   useEffect(() => {
-    if (slots) dispatch({ type: "shown", slots: slots.split(",") });
-  }, [slots, dispatch]);
+    if (reachedAt !== undefined) dispatch({ type: "reached", at: reachedAt });
+  }, [reachedAt, dispatch]);
   if (!open) return null;
   if (open.kind === "checkIn") return <CheckIn deps={deps} open={open} setOpen={setOpen} onOpenSettings={onOpenSettings} />;
   return <ReachOut deps={deps} open={open} setOpen={setOpen} />;
@@ -134,7 +140,8 @@ function ReachOut({ deps, open, setOpen }: { deps: NudgeDeps; open: Extract<Open
   const { friends, chat, now } = deps;
   const byId = new Map(friends.map((f) => [f.id, f]));
   const flow = open.flow;
-  const shared = flow && flow.kind !== "plans" ? sharedMemories(flow.friendId, chat, deps.groups, flow.kind) : [];
+  const theme = THEMES[open.theme];
+  const shared = flow && theme.photos ? sharedMemories(flow.friendId, chat, deps.groups) : [];
   const urls = usePhotoUrls(deps.photos, shared.flatMap((m) => (m.art ? [] : [m.photoId])));
   const picked = usePickedPhoto(deps.decode);
   const file = useRef<File | null>(null);
@@ -146,7 +153,7 @@ function ReachOut({ deps, open, setOpen }: { deps: NudgeDeps; open: Extract<Open
       <ReachOutSent
         name={f.name}
         look={f.look}
-        faces={open.rows.map((r) => ({ id: r.friendId, look: byId.get(r.friendId)!.look, done: open.done.includes(r.friendId) }))}
+        faces={open.people.map((id) => ({ id, look: byId.get(id)!.look, done: open.done.includes(id) }))}
         onDone={() => setOpen({ ...open, sent: undefined })}
       />
     );
@@ -156,8 +163,9 @@ function ReachOut({ deps, open, setOpen }: { deps: NudgeDeps; open: Extract<Open
     const f = byId.get(flow.friendId)!;
     const setFlow = (patch: Partial<Flow>) => setOpen({ ...open, flow: { ...flow, ...patch } });
     // A photo from your camera roll needs the photo store open to join My photos.
-    const canSend = !sending && (flow.kind === "plans" ? !!flow.note.trim() : !!flow.selected && (flow.selected !== PICKED || (!!picked.pending && !!deps.photos)));
+    const canSend = !sending && (!theme.photos ? !!flow.note.trim() : !!flow.selected && (flow.selected !== PICKED || (!!picked.pending && !!deps.photos)));
     const finish = () => {
+      if (flow.from) deps.dispatch({ type: "starter", friendId: flow.friendId, base: flow.from.base, text: flow.note });
       picked.drop();
       file.current = null;
       setSending(false);
@@ -166,8 +174,8 @@ function ReachOut({ deps, open, setOpen }: { deps: NudgeDeps; open: Extract<Open
     const send = async () => {
       const to = conversationId("friend", flow.friendId);
       const at = now();
-      if (flow.kind === "plans") {
-        deps.chatDispatch({ type: "sendText", id: crypto.randomUUID(), conversationId: to, text: flow.note, at });
+      if (!theme.photos) {
+        deps.chatDispatch({ type: "sendText", id: crypto.randomUUID(), conversationId: to, text: flow.note.trim(), at });
         return finish();
       }
       const memory = shared.find((m) => m.photoId === flow.selected);
@@ -189,7 +197,8 @@ function ReachOut({ deps, open, setOpen }: { deps: NudgeDeps; open: Extract<Open
     };
     return (
       <ReachOutShare
-        kind={flow.kind}
+        kicker={theme.kicker}
+        photos={theme.photos}
         name={f.name}
         look={f.look}
         tiles={shared.map((m) => ({ id: m.photoId, src: urls[m.photoId], art: m.art, from: m.from }))}
@@ -201,7 +210,8 @@ function ReachOut({ deps, open, setOpen }: { deps: NudgeDeps; open: Extract<Open
           void picked.choose(f);
           setFlow({ selected: PICKED });
         }}
-        starters={STARTERS[flow.kind]}
+        starters={startersFor(open.theme, flow.friendId, deps.state.starters)}
+        onStarter={(from) => setFlow({ note: from.text, from })}
         note={flow.note}
         onNote={(note) => setFlow({ note })}
         canSend={canSend}
@@ -217,14 +227,13 @@ function ReachOut({ deps, open, setOpen }: { deps: NudgeDeps; open: Extract<Open
 
   return (
     <ReachOutSheet
-      rows={open.rows.map((r) => {
-        const f = byId.get(r.friendId)!;
-        return { id: r.friendId, name: f.name, look: f.look, line: r.line, action: ACTION_LABELS[r.action], kind: r.action, done: open.done.includes(r.friendId) };
+      line={theme.line}
+      action={theme.action}
+      rows={open.people.map((id) => {
+        const f = byId.get(id)!;
+        return { id, name: f.name, look: f.look, done: open.done.includes(id) };
       })}
-      onAction={(id) => {
-        const row = open.rows.find((r) => r.friendId === id)!;
-        setOpen({ ...open, flow: { friendId: id, kind: row.action, note: "" } });
-      }}
+      onAction={(id) => setOpen({ ...open, flow: { friendId: id, note: "" } })}
       onClose={() => setOpen(null)}
     />
   );
@@ -242,9 +251,9 @@ export function NudgesSettingsClient({ deps, onCheckInNow, onBack }: { deps: Pic
       sunday={settings.sunday}
       onSunday={(on) => deps.dispatch({ type: "sunday", on })}
       onCheckInNow={onCheckInNow}
-      perWeek={settings.perWeek}
-      onPerWeek={(n) => deps.dispatch({ type: "perWeek", n })}
-      freqNote={FREQ_NOTES[settings.perWeek]}
+      reachOut={settings.reachOut}
+      onReachOut={(on) => deps.dispatch({ type: "reachOut", on })}
+      freqNote={settings.reachOut ? REACH_NOTES.on : REACH_NOTES.off}
       quiet={settings.quiet}
       onQuiet={(on) => deps.dispatch({ type: "quiet", on })}
       onBack={onBack}

@@ -13,6 +13,8 @@ const NOW = new Date(2026, 10, 11, 12).getTime();
 let n = 0;
 beforeEach(() => {
   localStorage.clear();
+  // Past the onboarding questions (ONB-23), which have their own tests.
+  localStorage.setItem("nowandthen.about.v1", JSON.stringify({ name: "", places: [], done: true }));
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
 });

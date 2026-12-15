@@ -9,12 +9,12 @@ import { openPhotoStore } from "@/app/intro/daily5/photo-store";
 import type { Share } from "@/app/intro/mail/mail";
 import { chatStorageKey } from "@/app/intro/messages/use-chat";
 import type { ChatState } from "@/app/intro/messages/conversations";
-import { reachOutTimes } from "@/app/intro/nudges/schedule";
 import { emptyNudges, type NudgeState, type NudgeStore } from "@/app/intro/nudges/state";
 
 // Nudges & check-ins in the app (docs/specs/nudges.md).
 
 const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).getTime();
+const DAY = 86_400_000;
 const WEDNESDAY = at(2026, 11, 25, 12);
 const SUNDAY_EVENING = at(2026, 11, 29, 18, 30);
 let n = 0;
@@ -72,8 +72,10 @@ describe("settings (NUDGE-1 to NUDGE-7)", () => {
     fireEvent.click(within(s).getByRole("button", { name: "Priya" }));
     expect(within(s).getByRole("button", { name: "Leo" }).getAttribute("aria-pressed")).toBe("true");
     expect(within(s).getByText("2 people picked. Two to four works best.")).toBeTruthy();
-    fireEvent.click(within(s).getByRole("radio", { name: "2 a week" }));
-    expect(within(s).getByText("Two a week, at random times. A nudge never means anything about anyone.")).toBeTruthy();
+    expect(within(s).getByRole("radio", { name: "on" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(s).getByText("Every 10 to 15 days, at a random time: three people and an idea for reaching out. A nudge never means anything about anyone.")).toBeTruthy();
+    fireEvent.click(within(s).getByRole("radio", { name: "off" }));
+    expect(within(s).getByText("No nudges to reach out. Your Sunday check-in still comes.")).toBeTruthy();
     fireEvent.click(within(s).getByRole("switch", { name: "Quiet hours" }));
     expect(within(s).getByRole("switch", { name: "Quiet hours" }).getAttribute("aria-checked")).toBe("false");
     expect(within(s).getByRole("link", { name: "988" }).getAttribute("href")).toBe("tel:988");
@@ -81,7 +83,7 @@ describe("settings (NUDGE-1 to NUDGE-7)", () => {
     expect(within(s).getByText("Adding someone by their number comes later.")).toBeTruthy();
     fireEvent.click(within(s).getByRole("button", { name: "Back to Me" }));
     expect(screen.queryByRole("dialog", { name: "Nudges & check-ins" })).toBeNull();
-    await waitFor(() => expect(store.saved.settings).toEqual({ people: ["leo", "priya"], sunday: true, perWeek: 2, quiet: false }));
+    await waitFor(() => expect(store.saved.settings).toEqual({ people: ["leo", "priya"], sunday: true, reachOut: false, quiet: false }));
 
     first.unmount();
     renderApp({ tab: "Me", store });
@@ -161,35 +163,55 @@ describe("the Sunday check-in (NUDGE-13 to NUDGE-16)", () => {
   });
 });
 
-describe("reach out (NUDGE-8 to NUDGE-12)", () => {
-  // A weekday time after this week's one nudge, with the Sunday check-in off so it can't come first.
-  const due = Math.max(...reachOutTimes(WEDNESDAY, 1, true)) + 60_000;
-  const reachStore = () => memoryStore({ ...emptyNudges, settings: { ...emptyNudges.settings, sunday: false } });
+describe("reach out (NUDGE-8 to NUDGE-12, NUDGE-18, NUDGE-19)", () => {
+  // Nudges first loaded eleven days ago, so the first is due; the Sunday check-in is off so it can't come first.
+  const due = WEDNESDAY;
+  const reachStore = (log: Partial<NudgeState["log"]> = {}, rest: Partial<NudgeState> = {}) =>
+    memoryStore({ ...emptyNudges, ...rest, settings: { ...emptyNudges.settings, sunday: false }, log: { ...emptyNudges.log, startedAt: due - 11 * DAY, ...log } });
   const sealed = () => (JSON.parse(localStorage.getItem(chatStorageKey(demoData.storageSuffix)) ?? "{}") as ChatState).sealed ?? [];
+  const texts = () => Object.values((JSON.parse(localStorage.getItem(chatStorageKey(demoData.storageSuffix))!) as ChatState).conversations).flatMap((c) => c.messages).flatMap((m) => (m.kind === "text" ? [m.text] : []));
+  /** The first row's action, and the friend's name from it. */
+  const firstRow = async (action: string) => {
+    const sheet = await screen.findByRole("dialog", { name: "Reach out today" });
+    const button = within(within(sheet).getAllByRole("listitem")[0]).getByRole("button", { name: new RegExp(`^${action} with `) });
+    return { sheet, button, name: button.getAttribute("aria-label")!.replace(`${action} with `, "") };
+  };
 
-  it("comes once its time has passed, three people with their actions; it shows once", async () => {
+  it("the first comes once its time has passed: three people, one theme; it shows once, counted", async () => {
     const store = reachStore();
     const first = renderApp({ now: due, store });
     const sheet = await screen.findByRole("dialog", { name: "Reach out today" });
+    expect(within(sheet).getByText("Send one of them an old memory. They’ll like it more than you think.")).toBeTruthy();
     const rows = within(sheet).getAllByRole("listitem");
     expect(rows).toHaveLength(3);
-    expect(within(rows[0]).getByRole("button", { name: /^Share a memory with / })).toBeTruthy();
-    expect(within(rows[1]).getByRole("button", { name: /^Send a throwback with / })).toBeTruthy();
-    expect(within(rows[2]).getByRole("button", { name: /^Make plans with / })).toBeTruthy();
-    await waitFor(() => expect(store.saved.log.reachOut.length).toBeGreaterThan(0));
+    for (const r of rows) expect(within(r).getByRole("button", { name: /^Share an old memory with / })).toBeTruthy();
+    await waitFor(() => expect(store.saved.log).toMatchObject({ lastReachOut: due, reachCount: 1 }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     first.unmount();
-    renderApp({ now: due + 60_000, store });
+    renderApp({ now: due + 9 * DAY, store });
     await act(async () => {});
     expect(screen.queryByRole("dialog", { name: "Reach out today" })).toBeNull();
   });
 
+  it("nudges start counting the first time they load", async () => {
+    const store = memoryStore();
+    renderApp({ now: due, store });
+    await waitFor(() => expect(store.saved.log.startedAt).toBe(due));
+    expect(screen.queryByRole("dialog", { name: "Reach out today" })).toBeNull();
+  });
+
   it("not before its time, not with it off, and not on another tab", async () => {
-    renderApp({ now: Math.min(...reachOutTimes(WEDNESDAY, 1, true)) - 60_000, store: reachStore() });
+    renderApp({ now: due, store: reachStore({ startedAt: due - 4 * DAY }) });
     await act(async () => {});
     expect(screen.queryByRole("dialog", { name: "Reach out today" })).toBeNull();
     cleanup();
-    renderApp({ now: due, store: memoryStore({ ...emptyNudges, settings: { ...emptyNudges.settings, sunday: false, perWeek: 0 } }) });
+    renderApp({ now: due, store: reachStore({ startedAt: due - 30 * DAY, lastReachOut: due - 9 * DAY, reachCount: 2 }) });
+    await act(async () => {});
+    expect(screen.queryByRole("dialog", { name: "Reach out today" })).toBeNull();
+    cleanup();
+    const off = reachStore();
+    off.saved = { ...off.saved, settings: { ...off.saved.settings, reachOut: false } };
+    renderApp({ now: due, store: off });
     await act(async () => {});
     expect(screen.queryByRole("dialog", { name: "Reach out today" })).toBeNull();
     cleanup();
@@ -198,12 +220,11 @@ describe("reach out (NUDGE-8 to NUDGE-12)", () => {
     expect(screen.queryByRole("dialog", { name: "Reach out today" })).toBeNull();
   });
 
-  it("share a memory from your photos: it's sent sealed, then Sent, then the row says Sent", async () => {
+  it("share an old memory from your photos: it's sent sealed, then Sent, then the row says Sent", async () => {
     renderApp({ now: due, store: reachStore() });
-    const sheet = await screen.findByRole("dialog", { name: "Reach out today" });
-    const action = within(within(sheet).getAllByRole("listitem")[0]).getByRole("button", { name: /^Share a memory with / });
-    const name = action.getAttribute("aria-label")!.replace("Share a memory with ", "");
-    fireEvent.click(action);
+    const { button, name } = await firstRow("Share an old memory");
+    fireEvent.click(button);
+    expect(screen.getByText("Share an old memory")).toBeTruthy();
     const send = screen.getByRole("button", { name: `Send to ${name}` }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Choose from your photos"), { target: { files: [new File(["x"], "us.jpg", { type: "image/jpeg", lastModified: at(2019, 6, 1) })] } });
@@ -221,17 +242,55 @@ describe("reach out (NUDGE-8 to NUDGE-12)", () => {
     expect(within(within(back).getAllByRole("listitem")[0]).getByText("Sent")).toBeTruthy();
   });
 
-  it("make plans sends your words as a text", async () => {
-    renderApp({ now: due, store: reachStore() });
-    const sheet = await screen.findByRole("dialog", { name: "Reach out today" });
-    const action = within(within(sheet).getAllByRole("listitem")[2]).getByRole("button", { name: /^Make plans with / });
-    const name = action.getAttribute("aria-label")!.replace("Make plans with ", "");
-    fireEvent.click(action);
+  it("the next theme is catch up: a starter replaces the note and is sent as a text", async () => {
+    renderApp({ now: due, store: reachStore({ reachCount: 1 }) });
+    const { sheet, button, name } = await firstRow("Catch up");
+    expect(within(sheet).getByText("Ask one of them to catch up. A small plan goes a long way.")).toBeTruthy();
+    fireEvent.click(button);
     fireEvent.click(screen.getByRole("button", { name: "free this weekend?" }));
+    fireEvent.click(screen.getByRole("button", { name: "call later?" }));
+    expect((screen.getByLabelText("Your note") as HTMLTextAreaElement).value).toBe("call later?");
     fireEvent.click(screen.getByRole("button", { name: `Send to ${name}` }));
     await screen.findByRole("dialog", { name: `Sent to ${name}` });
-    const chat = JSON.parse(localStorage.getItem(chatStorageKey(demoData.storageSuffix))!) as ChatState;
-    const texts = Object.values(chat.conversations).flatMap((c) => c.messages).filter((m) => m.kind === "text" && m.text === "free this weekend?");
-    expect(texts).toHaveLength(1);
+    expect(texts().filter((t) => t === "call later?")).toHaveLength(1);
+  });
+
+  it("an inside joke waits for your words", async () => {
+    renderApp({ now: due, store: reachStore({ reachCount: 2 }) });
+    const { button, name } = await firstRow("Drop an inside joke");
+    fireEvent.click(button);
+    expect((screen.getByRole("button", { name: `Send to ${name}` }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Your note"), { target: { value: "the goose. never forget." } });
+    fireEvent.click(screen.getByRole("button", { name: `Send to ${name}` }));
+    await screen.findByRole("dialog", { name: `Sent to ${name}` });
+    expect(texts()).toContain("the goose. never forget.");
+  });
+
+  it("encouragement: change a starter's words for someone, and they get your words next time", async () => {
+    const store = reachStore({ reachCount: 3 });
+    const first = renderApp({ now: due, store });
+    const { button, name } = await firstRow("Send encouragement");
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "enjoy your coffee this morning!" }));
+    fireEvent.change(screen.getByLabelText("Your note"), { target: { value: "enjoy your iced tea this morning!" } });
+    fireEvent.click(screen.getByRole("button", { name: `Send to ${name}` }));
+    await screen.findByRole("dialog", { name: `Sent to ${name}` });
+    expect(texts()).toContain("enjoy your iced tea this morning!");
+    await waitFor(() => expect(Object.values(store.saved.starters)).toEqual([{ "enjoy your coffee this morning!": "enjoy your iced tea this morning!" }]));
+    first.unmount();
+    localStorage.removeItem(chatStorageKey(demoData.storageSuffix));
+
+    // The same nudge again (same people): this friend's starter is now yours; the next friend's is the usual one.
+    const again = reachStore({ reachCount: 3 }, { starters: store.saved.starters });
+    renderApp({ now: due, store: again });
+    const row = await firstRow("Send encouragement");
+    expect(row.name).toBe(name);
+    fireEvent.click(row.button);
+    expect(screen.getByRole("button", { name: "enjoy your iced tea this morning!" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "enjoy your coffee this morning!" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    const other = within(screen.getByRole("dialog", { name: "Reach out today" })).getAllByRole("listitem")[1];
+    fireEvent.click(within(other).getByRole("button", { name: /^Send encouragement with / }));
+    expect(screen.getByRole("button", { name: "enjoy your coffee this morning!" })).toBeTruthy();
   });
 });

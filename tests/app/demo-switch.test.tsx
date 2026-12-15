@@ -69,11 +69,15 @@ function renderOff(initialTab: "Circles" | "Daily 5" | "Archive" | "Messages" | 
 const tap = (label: string) => fireEvent.click(within(screen.getAllByRole("navigation", { name: "Main" })[0]).getByRole("button", { name: label }));
 
 describe("empty states with the switch off (DEMO-2)", () => {
-  it("Home: a sapling and a way to Daily 5", () => {
+  it("Home: a sapling, Start a circle, and a way to send a memory (HOME-12)", () => {
     renderOff("Circles");
     expect(screen.getByRole("img", { name: "A young sapling" })).toBeTruthy();
-    expect(screen.getByText("Your circles grow when someone sends you a memory — or send one first")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Go to Daily 5" }));
+    expect(screen.getByText("Start a circle with the people you’re closest to, or wait for someone to send you a memory.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start a circle" }));
+    const flow = screen.getByRole("dialog", { name: "Start a circle" });
+    fireEvent.click(within(flow).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Start a circle" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "or send someone a memory" }));
     expect(screen.getByRole("heading", { name: "Daily 5" })).toBeTruthy();
   });
 

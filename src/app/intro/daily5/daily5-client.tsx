@@ -11,6 +11,9 @@ import { ME, type ChatAction } from "../messages/conversations";
 import { formatPhotoDate, formatToday } from "./format";
 import type { PhotoStore } from "./photo-store";
 import type { FolderAccess } from "./folders";
+import { emptyHistory, historyReducer, reassurance, type SendHistoryStore } from "./reassure";
+import { localDateKey } from "./daily-pick";
+import { photoPlanFor, type Plan } from "../plans/plans";
 import { useDaily5 } from "./use-daily5";
 import { useFolders } from "./use-folders";
 
@@ -31,21 +34,33 @@ type Daily5ClientProps = {
   decode?: (f: File) => Promise<Blob>;
   /** Remembered folders, where the browser has them (D5-14). */
   folders?: FolderAccess;
+  /** How many photos you've sent, for the send sheet's line (D5-15). */
+  history?: SendHistoryStore;
+  /** Your plans, for a photo that matches one (docs/specs/plans.md, PLAN-5). */
+  plans?: { list: readonly Plan[]; nameOf: (who: string) => string | undefined };
 };
 
 const POOL_LABELS = { mine: "My photos", family: "Family folder" } as const;
 const POOL_HINTS = { family: "The family computer’s photos, or a shared album saved to a folder." } as const;
 
-export function Daily5Client({ store, track, now, hasFace, recipients, dispatch, nav, gifts, drops, decode, folders }: Daily5ClientProps) {
+export function Daily5Client({ store, track, now, hasFace, recipients, dispatch, nav, gifts, drops, decode, folders, history: historyStore, plans }: Daily5ClientProps) {
   const { state, addFiles } = useDaily5(store, now, hasFace, track, decode);
   const kept = useFolders(folders, addFiles);
   const [toast, setToast] = useState<string>();
+  // Only ever read when the sheet opens, which never happens on the server.
+  const [history, setHistory] = useState(() => (historyStore && typeof window !== "undefined" ? historyStore.load() : emptyHistory));
+  const record = (a: "sent" | "cancelled") => {
+    const next = historyReducer(history, a);
+    setHistory(next);
+    historyStore?.save(next);
+  };
   const [dropping, setDropping] = useState<string | null>(null);
   const gift = useGiftMaker(gifts ?? noGiftDeps, { now, nav, onSent: (name) => setToast(`Wrapped and on its way to ${name}`) });
   const dropPhoto = state.photos.find((p) => p.id === dropping);
   const cards = state.photos.map((p) => {
     const dateLabel = formatPhotoDate(p.takenAt);
-    return { id: p.id, src: p.src, alt: `Photo from ${dateLabel}`, dateLabel };
+    const plan = plans && photoPlanFor(plans.list, p.takenAt, (w) => plans.nameOf(w) !== undefined);
+    return { id: p.id, src: p.src, alt: `Photo from ${dateLabel}`, dateLabel, ...(plan ? { plan: { to: plan.who, label: `You planned: send this to ${plans!.nameOf(plan.who)}` } } : {}) };
   });
 
   return (
@@ -61,9 +76,12 @@ export function Daily5Client({ store, track, now, hasFace, recipients, dispatch,
       folders={kept && { onChoose: (p) => void kept.choose(p), onCheck: (p) => void kept.check(p), onForget: (p) => void kept.forget(p) }}
       recipients={recipients}
       onAddFiles={addFiles}
+      reassurance={historyStore ? reassurance(history, localDateKey(new Date(now()))) : null}
+      onCancelSend={() => record("cancelled")}
       onSend={({ cardId, recipientId, note }) => {
         const photo = state.photos.find((p) => p.id === cardId);
         if (!photo) return;
+        record("sent");
         // Sealed until a reply (docs/specs/messages.md, MSG-4).
         dispatch({
           type: "sendMemory",

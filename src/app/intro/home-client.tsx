@@ -165,7 +165,20 @@ export function HomeClient({
   }
 
   // HOME-12: no circles yet.
-  if (!groups.length) return <HomeEmpty nav={nav} onDaily5={() => nav.onNavigate?.("Daily 5")} view={view} onViewChange={setView} startHere={mailbox.welcomeHint} />;
+  if (!groups.length)
+    return (
+      <>
+        <HomeEmpty
+          nav={nav}
+          onStartCircle={() => onStartCircle?.()}
+          onDaily5={() => nav.onNavigate?.("Daily 5")}
+          view={view}
+          onViewChange={setView}
+          onOpenLetter={mailbox.welcomeHint ? mailbox.tree.onOpen : undefined}
+        />
+        {mailbox.screens}
+      </>
+    );
 
   const open = sheet && groups.find((g) => g.id === sheet.groupId);
   const renamingGroup = groups.find((g) => g.id === renaming);

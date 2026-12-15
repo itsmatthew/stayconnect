@@ -19,4 +19,4 @@ Level and stack are declared in `.ffflow/config.yaml`. Run `/fff:upgrade-ffflow`
 
 - Test: `npm test` (Vitest; server tests use an in-memory Postgres). Lint: `npm run lint`. Typecheck: `npx tsc --noEmit`. Migrate: `npm run db:migrate`.
 - Commit scopes: `adr`, `db`, `server`, `api`, `auth`, `intro` (Jackson's app screens).
-- Specs: `docs/specs/`. Decisions: `docs/adr/`. Server rules: `src/server/CLAUDE.md`.
+- Specs: `docs/specs/`. Decisions: `docs/adr/`. Design principles (the psychology every feature and its words are checked against): `docs/principles.md`. Server rules: `src/server/CLAUDE.md`.

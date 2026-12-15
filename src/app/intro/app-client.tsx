@@ -67,12 +67,22 @@ import { recipientSections } from "./parties";
 import { captureDate, cropSquare, downscale, type CropArea } from "./photo-file";
 import { useBrowserFolders } from "./daily5/browser-folders";
 import { localNudges } from "./nudges/local-nudges";
+import { localSendHistory, type SendHistoryStore } from "./daily5/reassure";
+import { localPlans } from "./plans/local-plans";
+import { duePlan, type Plan, type PlanStore } from "./plans/plans";
+import { PlanHost, PlansClient } from "./plans/plans-client";
+import { usePlans } from "./plans/use-plans";
+import { checkInDue } from "./nudges/schedule";
 import { NudgesHost, NudgesSettingsClient } from "./nudges/nudges-client";
 import type { NudgeStore } from "./nudges/state";
 import { useNudges } from "./nudges/use-nudges";
 import type { FolderAccess } from "./daily5/folders";
 import { activeGoal, countdownTag } from "./profile/goals";
 import { useGoals } from "./profile/use-goals";
+import { shouldAsk, type AboutStore } from "./onboarding/about";
+import { AboutClient } from "./onboarding/about-client";
+import { localAbout } from "./onboarding/local-about";
+import { useAbout } from "./onboarding/use-about";
 
 type AppClientProps = {
   initialTab?: NavLabel;
@@ -122,8 +132,14 @@ type AppClientProps = {
   profile?: (storageSuffix: string) => ProfileStore;
   /** Nudges & check-ins' settings and log (docs/specs/nudges.md, NUDGE-7). */
   nudgeStore?: (storageSuffix: string) => NudgeStore;
+  /** How many photos you've sent from Daily 5, for the send sheet's line (D5-15). */
+  sendHistory?: (storageSuffix: string) => SendHistoryStore;
+  /** Your plans (docs/specs/plans.md). */
+  planStore?: (storageSuffix: string) => PlanStore;
   /** The `invite=` an invite link opened the app with (ONB-19): read once, cleared once handled. Defaults to the address bar. */
   inviteLink?: InviteLink;
+  /** Your answers to the onboarding questions (docs/specs/onboarding.md, ONB-23). TODO(server): a fake. */
+  aboutStore?: (storageSuffix: string) => AboutStore;
 };
 
 /** Work on a store that must finish before it closes. */
@@ -209,7 +225,10 @@ export function AppClient({
   tourDelayMs = TOUR_DELAY_MS,
   profile = localProfile,
   nudgeStore = localNudges,
+  sendHistory = localSendHistory,
+  planStore = localPlans,
   inviteLink = addressInvite,
+  aboutStore = localAbout,
 }: AppClientProps) {
   const [tab, setTab] = useState<NavLabel>(initialTab);
   const browserFolderAccess = useBrowserFolders();
@@ -235,8 +254,12 @@ export function AppClient({
     if (welcome) inboxDispatch({ type: "welcome", at: now() });
   }, [welcome, inboxDispatch, now]);
   const [names, saveGroupName] = useGroupNames(groupNames(data.storageSuffix));
+  // What you told us when you joined (ONB-23): your name goes wherever "you" was (ONB-24).
+  const [aboutSaved] = useState(() => aboutStore(data.storageSuffix));
+  const about = useAbout(aboutSaved);
+  const myName = about.about.name || data.senderName;
   // Names and colors are applied once, here, so every screen shows the same ones (COLOR-9, RENAME-7).
-  const viewerData = useMemo(() => ({ ...data, groups: withViewerColors(withGroupNames(groups, names), overrides) }), [data, groups, names, overrides]);
+  const viewerData = useMemo(() => ({ ...data, senderName: myName, groups: withViewerColors(withGroupNames(groups, names), overrides) }), [data, myName, groups, names, overrides]);
   const homeGroups = useMemo(() => withOrnaments(viewerData.groups, ornaments.state, ornaments.urls), [viewerData.groups, ornaments.state, ornaments.urls]);
   const [chat, dispatch] = useChat(now, data.seedConversations, data.storageSuffix);
   const recipients = useMemo(() => recipientSections(homeGroups, data.friends), [homeGroups, data.friends]);
@@ -249,7 +272,7 @@ export function AppClient({
   const [landing, setLanding] = useState<string>();
   // Waiting gifts pop up as the app opens, over whatever it opens on (GIFT-19).
   const shown = useContext(AppShown);
-  const popups = useGiftPopups({ shown, loaded: gifts.loaded, list: gifts.list, open: gifts.open, viewerName: data.senderName, now, onDone: () => showShelf() });
+  const popups = useGiftPopups({ shown, loaded: gifts.loaded, list: gifts.list, open: gifts.open, viewerName: myName, now, onDone: () => showShelf() });
   const [goalSeed] = useState(() => data.goals(now()));
   /** Friend id → birthday. TODO(server/onboarding): asked when people join (MAILBOX-11). */
   const [birthdays] = useState(() => data.birthdays(now()));
@@ -264,7 +287,9 @@ export function AppClient({
   const [tour, setTour] = useState<TourState>(null);
   /** A tour to start: after "Go to my circle" at once, after an invite once the intro is over (ONB-22). */
   const [tourDue, setTourDue] = useState<{ n: number; joined?: string } | null>(null);
-  const tourReady = !!tourDue && (!tourDue.joined || shown);
+  /** The onboarding questions are up (ONB-23); the tour and everything that greets you wait for them. */
+  const [asking, setAsking] = useState(false);
+  const tourReady = !!tourDue && (!tourDue.joined || shown) && !asking;
   useEffect(() => {
     if (!tourDue || !tourReady) return;
     const id = setTimeout(() => setTour(startTour({ joined: tourDue.joined })), tourDelayMs);
@@ -297,14 +322,37 @@ export function AppClient({
     addCircle(joinedCircle(joining, now()));
     inboxDispatch({ type: "welcome", at: now() });
   }, [joining, addCircle, inboxDispatch, now]);
+  // A new person answers a few questions first, once the intro is over (ONB-23); `asking` holds until they're done.
+  if (!asking && shown && mine.loaded && shouldAsk({ loaded: about.loaded, about: about.about, hasCircles: groups.length > 0, invited: !!joining })) setAsking(true);
   const [inviteService] = useState(circleInvites);
   const [profileStore] = useState(() => profile(data.storageSuffix));
   const [nudgesSaved] = useState(() => nudgeStore(data.storageSuffix));
+  const [sendsSaved] = useState(() => sendHistory(data.storageSuffix));
+  const [plansSaved] = useState(() => planStore(data.storageSuffix));
+  const plans = usePlans(plansSaved);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [planShown, setPlanShown] = useState<Plan | null>(null);
+  const [nudgeShowing, setNudgeShowing] = useState(false);
   const nudges = useNudges(nudgesSaved);
   const [nudgeSettings, setNudgeSettings] = useState(false);
   const [checkInNow, setCheckInNow] = useState(0);
   /** A thread for Messages to open on arrival (CIRCLE-6). */
   const [openThread, setOpenThread] = useState<string | null>(null);
+
+  // Your circles and friends, by conversation id, for plans (docs/specs/plans.md).
+  const planPeople = useMemo(() => [...recipients.closest, ...recipients.others, ...recipients.people], [recipients]);
+  const planName = (id: string) => planPeople.find((p) => p.id === id)?.name;
+  const known = (id: string) => planName(id) !== undefined;
+  // One thing at a time over Circles (NUDGE-8, PLAN-6): the check-in, then a day plan, then a reach-out nudge.
+  const quiet = tab === "Circles" && shown && !asking && !popups.screen && !tour && !tourDue && !starting && !joining && !nudgeSettings && !plansOpen;
+  const checkInWaiting = nudges.loaded && checkInDue(now(), nudges.state.settings, nudges.state.log);
+  const planWaiting = plans.loaded ? duePlan(plans.state, now(), known) : undefined;
+  if (!planShown && quiet && !nudgeShowing && !checkInWaiting && planWaiting) setPlanShown(planWaiting);
+  const shownPlanId = planShown?.id;
+  useEffect(() => {
+    if (shownPlanId) plans.dispatch({ type: "shown", id: shownPlanId, at: now() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per plan shown
+  }, [shownPlanId]);
 
   const navigate = (to: NavLabel) => {
     setOpenThread(null);
@@ -318,12 +366,12 @@ export function AppClient({
     setTab("Me");
   };
   const nav = { current: tab, onNavigate: navigate };
-  const openChat = (friendId: string) => {
-    const id = conversationId("friend", friendId);
+  const openConversation = (id: string) => {
     dispatch({ type: "open", conversationId: id, at: now() });
     setOpenThread(id);
     setTab("Messages");
   };
+  const openChat = (friendId: string) => openConversation(conversationId("friend", friendId));
 
   // Shared by Home's trees and the group profile's "Edit" (HOME-14, GP-4).
   const ornamentControls: OrnamentControls = {
@@ -371,7 +419,7 @@ export function AppClient({
     dispatch({ type: "rename", id: crypto.randomUUID(), conversationId: conversationId("group", groupId), by: ME, name: check.name, at: now() });
   };
   /** Everything a gift needs, for Me and Daily 5 (docs/specs/gifts.md). */
-  const giftDeps: GiftDeps = { store: giftStore(data.storageSuffix), events: giftEvents(data.storageSuffix), photos: store, placements: circle.placements, groups: homeGroups, friends: viewerData.friends, senderName: data.senderName, payment: paymentService, delivery: giftDelivery(data.storageSuffix),
+  const giftDeps: GiftDeps = { store: giftStore(data.storageSuffix), events: giftEvents(data.storageSuffix), photos: store, placements: circle.placements, groups: homeGroups, friends: viewerData.friends, senderName: myName, payment: paymentService, delivery: giftDelivery(data.storageSuffix),
     keepOwn: gifts.receive,
     birthdays,
     // A gift opening on someone's birthday, sent from anywhere, marks their reminder (MAILBOX-12).
@@ -401,7 +449,7 @@ export function AppClient({
       {starting && (
         <StartCircleClient
           mine={viewerData.groups}
-          me={data.senderName || undefined}
+          me={myName || undefined}
           now={now}
           invites={inviteService}
           share={shareService}
@@ -432,7 +480,29 @@ export function AppClient({
           onBack={() => setNudgeSettings(false)}
         />
       )}
+      {asking && (
+        <AboutClient
+          start={about.about}
+          onDone={(answers, on) => {
+            about.save(answers);
+            // "Turn on nudges" turns both on; "Not now" turns reach-out nudges off (ONB-27).
+            nudges.dispatch({ type: "reachOut", on });
+            if (on) nudges.dispatch({ type: "sunday", on: true });
+            setAsking(false);
+          }}
+        />
+      )}
+      {plansOpen && <PlansClient state={plans.state} dispatch={plans.dispatch} people={planPeople} now={now} onBack={() => setPlansOpen(false)} />}
+      {planShown && (
+        <PlanHost
+          plan={planShown}
+          name={planName(planShown.who) ?? ""}
+          onAct={(p) => (p.action === "memory" ? navigate("Daily 5") : openConversation(p.who))}
+          onDone={() => setPlanShown(null)}
+        />
+      )}
       <NudgesHost
+        onShowing={setNudgeShowing}
         checkInNow={checkInNow}
         onOpenSettings={() => setNudgeSettings(true)}
         deps={{
@@ -447,7 +517,7 @@ export function AppClient({
           decode,
           share: shareService,
           // One thing at a time: only on Circles, once the intro is over and nothing else is up (NUDGE-8).
-          free: tab === "Circles" && shown && !popups.screen && !tour && !tourDue && !starting && !joining && !nudgeSettings,
+          free: quiet && !planShown && !planWaiting,
         }}
       />
     </>
@@ -479,13 +549,13 @@ export function AppClient({
           ornaments={ornamentControls}
           onRename={renameGroup}
           countdowns={countdowns}
-          mail={{ state: inboxState, dispatch: inboxDispatch, recipientName: data.senderName || undefined, onStartCircle: () => setStarting("letter"), letterAgain }}
+          mail={{ state: inboxState, dispatch: inboxDispatch, recipientName: myName || undefined, onStartCircle: () => setStarting("letter"), letterAgain }}
           onStartCircle={() => setStarting("tree")}
           giftMaker={giftDeps}
         />
       );
     case "Daily 5":
-      return <Daily5Client store={store} track={trackStoreWork} now={now} hasFace={hasFace} decode={decode} folders={folders} recipients={recipients} dispatch={dispatch} nav={nav} gifts={giftDeps} drops={{ directory: data.directory, mail: mailService, share: shareService, friends: data.friends, placements: circle.placements }} />;
+      return <Daily5Client store={store} track={trackStoreWork} now={now} hasFace={hasFace} decode={decode} folders={folders} history={sendsSaved} plans={{ list: plans.state.plans, nameOf: planName }} recipients={recipients} dispatch={dispatch} nav={nav} gifts={giftDeps} drops={{ directory: data.directory, mail: mailService, share: shareService, friends: data.friends, placements: circle.placements }} />;
     case "Archive":
       return <ArchiveClient data={viewerData} now={now} store={archive} track={trackArchiveWork} readCapture={readCapture} decode={decode} nav={nav} onOpenChat={openChat} />;
     case "Messages":
@@ -524,7 +594,7 @@ export function AppClient({
         />
       );
     case "Me":
-      return <MeClient data={viewerData} now={now} store={archive} nav={nav} gifts={giftDeps} findMe={findMeSetting} mailboxSetting={mailboxFrom} received={gifts.list} startOnShelf={meOnShelf} landing={landing} profile={{ store: profileStore, photos: profilePhotos }} onNudges={() => setNudgeSettings(true)} />;
+      return <MeClient data={viewerData} now={now} store={archive} nav={nav} gifts={giftDeps} findMe={findMeSetting} mailboxSetting={mailboxFrom} received={gifts.list} startOnShelf={meOnShelf} landing={landing} profile={{ store: profileStore, photos: profilePhotos }} grewUp={about.about.places} onNudges={() => setNudgeSettings(true)} onPlans={() => setPlansOpen(true)} />;
   }
   }
 }
