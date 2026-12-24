@@ -49,7 +49,7 @@ export function MeScreen({ year, years, onYearChange, tiles, nav, onSendGift, fi
       {/* Phones: the wordmark and its actions, as designed; wide screens have them in the frame. The page is still named Me. */}
       <div className="flex items-center justify-between md:hidden" style={{ padding: `${s(44)} ${s(20)} 0` }}>
         <Wordmark size={28} ink={NAVY} />
-        <HeaderActions color={NAVY} />
+        <HeaderActions nav={nav} />
       </div>
       <h1 style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Me</h1>
       {profile && (

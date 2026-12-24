@@ -1,11 +1,6 @@
-import type { Metadata } from "next";
 import { Caveat, Fraunces, Homemade_Apple, Karla, Reenie_Beanie, VT323 } from "next/font/google";
 import { AppClient } from "./app-client";
 import { IntroClient } from "./intro-client";
-
-export const metadata: Metadata = {
-  title: "stayconnect",
-};
 
 // The home screen's typefaces, from the designer's reference.
 // Variable weight plus the optical-size axis: the wordmark's curly "&" is Fraunces' large-opsz glyph.

@@ -33,10 +33,11 @@ const feed = async () => within(await screen.findByRole("region", { name: "Feed"
 const text = (el: HTMLElement) => el.textContent!.replace(/\s+/g, " ");
 
 describe("the header (ARC-1)", () => {
-  it("a bell, the title and you, with no 65 explainer", async () => {
+  it("the title and you, with no bell and no 65 explainer", async () => {
     renderArchive(at(2026, 10, 20));
     expect(await screen.findByRole("heading", { name: "Archive" })).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Notifications, 1 new" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Your profile" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Notifications/ })).toBeNull();
     expect(screen.queryByRole("note", { name: "How the 65 Archive works" })).toBeNull();
   });
 });

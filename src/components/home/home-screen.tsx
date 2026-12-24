@@ -248,7 +248,7 @@ function PhoneLayout({ phone, view, onViewChange, onPrevious, onNext, nav, onOrn
             })}
           >
             <Wordmark size={28} />
-            <HeaderActions />
+            <HeaderActions nav={nav} />
           </div>
 
           <div style={abs(55, 104)}>
@@ -431,7 +431,7 @@ function WideLayout({ wide, view, onViewChange, onPrevious, onNext, nav, onOrnam
           <Wordmark size={34} />
           <TopNav {...nav} />
           <div style={{ justifySelf: "end" }}>
-            <HeaderActions avatarSize={50} iconSize={24} color={INK} />
+            <HeaderActions nav={nav} avatarSize={50} />
           </div>
         </header>
       </div>
