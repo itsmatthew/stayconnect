@@ -155,7 +155,16 @@ describe("groups (API-8, API-9)", () => {
     user = "alice";
     const { groups } = await (await list()).json();
     expect(groups.map((g: { name: string }) => g.name)).toEqual(["Two", "One"]);
-    expect(groups[0]).toEqual({ id: expect.any(String), name: "Two", role: "owner" });
+    expect(groups[0]).toEqual({
+      id: expect.any(String),
+      name: "Two",
+      role: "owner",
+      colorId: null,
+      logo: null,
+      createdAt: expect.any(String),
+      joinedAt: expect.any(String),
+      members: [{ id: "alice", displayName: "Someone", you: true }],
+    });
   });
 
   it("API-9: a user with no groups gets an empty list", async () => {

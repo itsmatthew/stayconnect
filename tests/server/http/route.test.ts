@@ -83,3 +83,15 @@ describe("member route wiring (API-1)", () => {
     expect((await removeMember(new Request(`http://localhost/api/groups/${gid}/members/bea`, { method: "DELETE" }), ctx)).status).toBe(401);
   });
 });
+
+describe("circle chat and name routes wiring (API-1)", () => {
+  it("API-1: every one with no session is 401", async () => {
+    const { PATCH: me } = await import("../../../src/app/api/me/route");
+    const { PATCH: group } = await import("../../../src/app/api/groups/[id]/route");
+    const { POST: send } = await import("../../../src/app/api/groups/[id]/messages/route");
+    const { GET: messages } = await import("../../../src/app/api/messages/route");
+    const ctx = { params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000000" }) };
+    const req = (method: string) => new Request("http://localhost/api/x", { method });
+    for (const res of [await me(req("PATCH")), await group(req("PATCH"), ctx), await send(req("POST"), ctx), await messages(req("GET"))]) expect(res.status).toBe(401);
+  });
+});

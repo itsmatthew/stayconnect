@@ -10,6 +10,8 @@ Callers pass the acting `userId` (the verified Clerk user id). This layer never 
 - **BE-1** A user can create a group and becomes its `owner`. Each group has one or more `members`; the role is `owner` or `member`.
 - **BE-2** `requireMember(userId, groupId)` succeeds only for a current member. For a non-member and for a group that does not exist it throws the same `NotFoundError`, so a caller cannot probe which groups exist.
 - **BE-16** `listGroups(userId)` returns the groups the user currently belongs to, each with its id, name, and the user's role, newest group first. It returns nothing for groups the user left or never joined, and an empty list for a user with no groups.
+- **BE-17** A group can have a look everyone in it shares: a color (`colorId`, lowercase letters) and a logo style (`crest`, `badge` or `varsity`). Both are optional. `listGroups` also returns the look, when the group was made, when the caller joined, and its members (id and name, in the order they joined; a name is never empty, PRF-1).
+- **BE-18** `updateGroup` changes a group's name, color or logo style; what's left out stays. Any member may, as in the app (`docs/specs/group-rename.md`). Anyone else, an unknown id and a malformed id are the same `NotFoundError`, and nothing changes.
 
 ## Sending
 
