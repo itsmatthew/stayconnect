@@ -84,7 +84,8 @@ import { AboutClient } from "./onboarding/about-client";
 import { localAbout } from "./onboarding/local-about";
 import { useAbout } from "./onboarding/use-about";
 import { JoinClient } from "./shared/join-client";
-import { isInviteToken, photoGroups, problemOf, type SharedService } from "./shared/shared-circles";
+import { GiftToast } from "@/components/daily5/gift-toast";
+import { giftGroups, isInviteToken, photoGroups, problemOf, type SharedService } from "./shared/shared-circles";
 import { useSharedCircles } from "./shared/use-shared-circles";
 import { inviteMessage } from "./onboarding/start-circle";
 import type { ChatAction } from "./messages/conversations";
@@ -147,6 +148,12 @@ type AppClientProps = {
   aboutStore?: (storageSuffix: string) => AboutStore;
   /** Accounts and circles on the server (docs/specs/shared-circles.md). Without it, circles stay in this browser. */
   shared?: SharedService;
+};
+
+/** On Daily 5's send sheet once photos really leave the phone (SHARE-11). */
+const PHOTO_TEXT = {
+  privacy: "Only this photo leaves your phone, without its location. Everyone in the circle can see it for 60 days.",
+  nobody: "Photos can go to a circle once a friend has joined.",
 };
 
 /** Work on a store that must finish before it closes. */
@@ -259,9 +266,16 @@ export function AppClient({
   const about = useAbout(aboutSaved);
   const myName = about.about.name || data.senderName;
   const [chat, chatDispatch] = useChat(now, data.seedConversations, data.storageSuffix);
-  const live = useSharedCircles(shared, { name: myName, inMessages: tab === "Messages", chat, dispatch: chatDispatch });
-  /** Text to a shared circle goes to the server too (SHARE-8). */
-  const dispatch = (a: ChatAction) => (a.type === "sendText" && a.conversationId.startsWith("group:") && live.has(a.conversationId.slice("group:".length)) ? live.sendText(a) : chatDispatch(a));
+  /** Something to know about a photo that was sent, wherever you are now (SHARE-11). */
+  const [notice, setNotice] = useState<string>();
+  const live = useSharedCircles(shared, { store, onNotice: setNotice, name: myName, inMessages: tab === "Messages", chat, dispatch: chatDispatch });
+  const liveChat = (id: string) => id.startsWith("group:") && live.has(id.slice("group:".length));
+  /** Text and photos for a shared circle go to the server too (SHARE-8, SHARE-11). */
+  const dispatch = (a: ChatAction) => {
+    if (a.type === "sendText" && liveChat(a.conversationId)) live.sendText(a);
+    else if (a.type === "sendMemory" && liveChat(a.conversationId)) live.sendPhoto(a);
+    else chatDispatch(a);
+  };
   // Shared circles, then ones you started in this browser, wherever groups are (ONB-13).
   // TODO(re-evaluate when shared circles are on for everyone): offer to move this browser's circles to the server.
   const groups = useMemo(() => [...live.groups, ...withMyCircles(data.groups, mine.circles, circleGroup)], [live.groups, data.groups, mine.circles]);
@@ -274,10 +288,11 @@ export function AppClient({
   // Names and colors are applied once, here, so every screen shows the same ones (COLOR-9, RENAME-7).
   const viewerData = useMemo(() => ({ ...data, senderName: myName, groups: withViewerColors(withGroupNames(groups, names), overrides) }), [data, myName, groups, names, overrides]);
   const homeGroups = useMemo(() => withOrnaments(viewerData.groups, ornaments.state, ornaments.urls), [viewerData.groups, ornaments.state, ornaments.urls]);
-  // Photos and gifts can't reach a shared circle yet, so they're never offered there (SHARE-10).
-  // TODO(re-evaluate when photo storage exists): send Daily 5 photos to shared circles.
-  const sendGroups = useMemo(() => photoGroups(homeGroups, live.groups), [homeGroups, live.groups]);
-  const recipients = useMemo(() => recipientSections(sendGroups, data.friends), [sendGroups, data.friends]);
+  // Nothing is offered where it wouldn't arrive (SHARE-10, SHARE-11).
+  // TODO(re-evaluate when gifts are built on the server): offer gifts to shared circles.
+  const sendGroups = useMemo(() => giftGroups(homeGroups, live.groups), [homeGroups, live.groups]);
+  const accounts = !!shared;
+  const recipients = useMemo(() => recipientSections(photoGroups(homeGroups, accounts), data.friends), [homeGroups, accounts, data.friends]);
   const chatParties = useMemo(() => recipientSections(homeGroups, data.friends), [homeGroups, data.friends]);
   const nameOf = (id: string) => data.friends.find((f) => f.id === id)?.name;
   const [circle, circleDispatch] = useCircle(data.rings, data.storageSuffix);
@@ -514,6 +529,7 @@ export function AppClient({
           }}
         />
       )}
+      {notice && <GiftToast plain text={notice} onDismiss={() => setNotice(undefined)} />}
       {spot && spotShown && shared && (
         <JoinClient
           token={spot}
@@ -620,7 +636,7 @@ export function AppClient({
         />
       );
     case "Daily 5":
-      return <Daily5Client store={store} track={trackStoreWork} now={now} hasFace={hasFace} decode={decode} folders={folders} history={sendsSaved} plans={{ list: plans.state.plans, nameOf: planName }} recipients={recipients} dispatch={dispatch} nav={nav} gifts={giftDeps} drops={{ directory: data.directory, mail: mailService, share: shareService, friends: data.friends, placements: circle.placements }} />;
+      return <Daily5Client store={store} track={trackStoreWork} now={now} hasFace={hasFace} decode={decode} folders={folders} history={sendsSaved} sheetText={shared && PHOTO_TEXT} plans={{ list: plans.state.plans, nameOf: planName }} recipients={recipients} dispatch={dispatch} nav={nav} gifts={giftDeps} drops={{ directory: data.directory, mail: mailService, share: shareService, friends: data.friends, placements: circle.placements }} />;
     case "Archive":
       return <ArchiveClient data={viewerData} now={now} store={archive} track={trackArchiveWork} readCapture={readCapture} decode={decode} nav={nav} onOpenChat={openChat} />;
     case "Messages":
@@ -629,10 +645,18 @@ export function AppClient({
           chat={chat}
           dispatch={dispatch}
           now={now}
-          store={store}
+          store={live.photos}
           groups={homeGroups}
           friends={data.friends}
           members={live.people}
+          photoTo={(id) =>
+            liveChat(id)
+              ? async (file) => {
+                  const [image, taken] = await Promise.all([decode(file), readCapture(file)]);
+                  await live.sendChatPhoto(id.slice("group:".length), { image, takenAt: taken ?? file.lastModified, fileDated: taken === undefined });
+                }
+              : undefined
+          }
           replies={data.replies}
           initialOpenId={openThread}
           nav={nav}

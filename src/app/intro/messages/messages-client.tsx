@@ -43,6 +43,8 @@ type MessagesClientProps = {
   friends: readonly Friend[];
   /** People in your shared circles, for names and faces only: there are no 1:1 chats with them yet (docs/specs/shared-circles.md). */
   members?: readonly Friend[];
+  /** Sends a photo to a shared circle's chat; undefined for any other chat (SHARE-12). Rejects if it didn't go out. */
+  photoTo?: (conversationId: string) => ((file: File) => Promise<void>) | undefined;
   /** What a recipient says when "simulate reply" fires (MSG-6). */
   replies: readonly string[];
   /** A thread to open straight away, e.g. tapping someone in Your circle (docs/specs/circle.md, CIRCLE-6). */
@@ -72,7 +74,9 @@ const NOBODY: readonly Friend[] = [];
 const UNSENT: Record<SendStatus, string> = { sending: "Sending…", waiting: "Not sent yet. We’ll keep trying.", failed: "This one couldn’t be sent." };
 const noLogos: LogoControls = { lineOf: () => undefined, canUndo: () => false, onSave: () => {}, onUndo: () => {}, decode: async (f) => f, crop: async (image) => image };
 
-export function MessagesClient({ chat, dispatch, now, store, groups, friends, members = NOBODY, replies, initialOpenId = null, nav, logos = noLogos, profile }: MessagesClientProps) {
+export function MessagesClient({ chat, dispatch, now, store, groups, friends, members = NOBODY, photoTo, replies, initialOpenId = null, nav, logos = noLogos, profile }: MessagesClientProps) {
+  /** A photo on its way from a chat, or that didn't get there. */
+  const [photoNote, setPhotoNote] = useState<{ chat: string; text: string }>();
   const [logoOpen, setLogoOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const picked = usePickedPhoto(logos.decode);
@@ -132,6 +136,16 @@ export function MessagesClient({ chat, dispatch, now, store, groups, friends, me
   const party = openId ? parties.get(openId) : undefined;
   if (openId && party) {
     const group = party.kind === "group" ? party : undefined;
+    const sendPhoto = photoTo?.(openId);
+    const pickPhoto = async (send: (f: File) => Promise<void>, file: File) => {
+      setPhotoNote({ chat: openId, text: "Sending your photo…" });
+      try {
+        await send(file);
+        setPhotoNote(undefined);
+      } catch {
+        setPhotoNote({ chat: openId, text: "Your photo didn’t send. Tap the camera to try again." });
+      }
+    };
     const groupId = group?.id.slice("group:".length);
     const circleGroup = groupId ? groupById.get(groupId) : undefined;
     const closeLogo = () => {
@@ -160,7 +174,8 @@ export function MessagesClient({ chat, dispatch, now, store, groups, friends, me
           messages={visibleMessages(chat, openId)}
           noteText={(by, name) => renameNote(by, name, nameOf)}
           delivered={showsDelivered(chat, openId)}
-          unsent={unsentLine(sendStatus(chat, openId))}
+          unsent={photoNote?.chat === openId ? photoNote.text : unsentLine(sendStatus(chat, openId))}
+          onSendPhoto={sendPhoto && ((file) => void pickPhoto(sendPhoto, file))}
           store={store}
           senderOf={(from) => {
             const f = friendById.get(from);
@@ -235,6 +250,7 @@ type ThreadProps = {
   noteText: (by: string, name: string) => string;
   delivered: boolean;
   unsent?: string;
+  onSendPhoto?: (file: File) => void;
   store: PhotoStore | null;
   senderOf: (from: string) => ThreadMessage["sender"];
   onBack: () => void;

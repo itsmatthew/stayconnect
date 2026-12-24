@@ -18,12 +18,14 @@ export type ChatMessage = (Base & { kind: "text"; text: string; status?: SendSta
 /** `id` is "group:<group id>" or "friend:<friend id>". */
 export type Conversation = { id: string; messages: ChatMessage[]; lastOpenedAt: number; /** Its messages come from the server. */ shared?: true };
 
-export type SealedMemory = { id: string; conversationId: string; photoId: string; takenAt: number; note: string; sentAt: number; fileDated?: true };
+export type SealedMemory = { id: string; conversationId: string; photoId: string; takenAt: number; note: string; sentAt: number; fileDated?: true; /** Still to be sent to a shared circle; gone from here once it is (SHARE-11). */ shared?: true };
 
 export type ChatState = { conversations: Record<string, Conversation>; sealed: SealedMemory[]; /** Whose shared chats these are: another account on this device never sees them. */ sharedBy?: string };
 
 export type ChatAction =
-  | { type: "sendMemory"; id: string; conversationId: string; photoId: string; takenAt: number; note: string; at: number; fileDated?: true }
+  | { type: "sendMemory"; id: string; conversationId: string; photoId: string; takenAt: number; note: string; at: number; fileDated?: true; shared?: true }
+  /** A photo for a shared circle got there, or never will. */
+  | { type: "photoOut"; id: string }
   | { type: "sendText"; id: string; conversationId: string; text: string; at: number; shared?: true }
   /** Everything the server has for this person's circles; `by` null when signed out. */
   | { type: "sync"; by: string | null; circles: readonly string[]; messages: readonly { conversationId: string; message: ChatMessage }[] }
@@ -62,27 +64,31 @@ const unsent = (m: ChatMessage) => m.kind === "text" && !!m.status;
 function sync(state: ChatState, { by, circles, messages }: Extract<ChatAction, { type: "sync" }>): ChatState {
   const mine = new Set(state.sharedBy === by ? circles : []);
   const conversations = Object.fromEntries(Object.entries(state.conversations).filter(([id, c]) => !c.shared || mine.has(id)));
-  let changed = Object.keys(conversations).length !== Object.keys(state.conversations).length || (state.sharedBy ?? null) !== by;
+  const sealed = state.sealed.filter((m) => !m.shared || mine.has(m.conversationId));
+  let changed = sealed.length !== state.sealed.length || Object.keys(conversations).length !== Object.keys(state.conversations).length || (state.sharedBy ?? null) !== by;
   for (const id of circles) {
     const c = conversations[id] ?? empty(id);
     const theirs = messages.filter((m) => m.conversationId === id).map((m) => m.message);
     const known = new Set(theirs.map((m) => m.id));
-    const kept = c.messages.filter((m) => !known.has(m.id));
+    // Photos end after 60 days (BE-6), so one the server no longer has goes from here too.
+    const kept = c.messages.filter((m) => !known.has(m.id) && m.kind !== "memory");
     const next = [...[...kept.filter((m) => !unsent(m)), ...theirs].sort((a, b) => a.at - b.at), ...kept.filter(unsent)];
     if (c.shared && JSON.stringify(next) === JSON.stringify(c.messages)) continue;
     conversations[id] = { ...c, shared: true, messages: next };
     changed = true;
   }
   if (!changed) return state;
-  return { conversations, sealed: state.sealed, ...(by ? { sharedBy: by } : {}) };
+  return { conversations, sealed, ...(by ? { sharedBy: by } : {}) };
 }
 
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case "sendMemory": {
-      const { id, conversationId, photoId, takenAt, note, at, fileDated } = action;
-      return { ...state, sealed: [...state.sealed, { id, conversationId, photoId, takenAt, note, sentAt: at, ...(fileDated ? { fileDated } : {}) }] };
+      const { id, conversationId, photoId, takenAt, note, at, fileDated, shared } = action;
+      return { ...state, sealed: [...state.sealed, { id, conversationId, photoId, takenAt, note, sentAt: at, ...(fileDated ? { fileDated } : {}), ...(shared ? { shared } : {}) }] };
     }
+    case "photoOut":
+      return { ...state, sealed: state.sealed.filter((m) => m.id !== action.id) };
     case "sendText": {
       const text = action.text.trim();
       if (!text) return state;
@@ -170,7 +176,7 @@ export function listOrder(state: ChatState, exclude: ReadonlySet<string>): strin
 /** Conversations holding sealed memories, in the order they were first sealed. */
 export function sealedCounts(state: ChatState): { conversationId: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const m of state.sealed) counts.set(m.conversationId, (counts.get(m.conversationId) ?? 0) + 1);
+  for (const m of state.sealed) if (!m.shared) counts.set(m.conversationId, (counts.get(m.conversationId) ?? 0) + 1);
   return Array.from(counts, ([conversationId, count]) => ({ conversationId, count }));
 }
 

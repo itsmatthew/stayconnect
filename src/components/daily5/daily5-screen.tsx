@@ -22,6 +22,8 @@ export type Daily5ScreenProps = {
   onSend: (send: { cardId: string; recipientId: string; note: string }) => void;
   /** The send sheet's reassurance line, if it shows this time (D5-15). */
   reassurance?: string | null;
+  /** The send sheet's words about who sees the photo, and about having nobody to send to (SHARE-11). */
+  sheetText?: { privacy: string; nobody: string };
   /** The send sheet was closed without sending. */
   onCancelSend?: () => void;
   nav: NavProps;
@@ -37,7 +39,7 @@ export type Daily5ScreenProps = {
 };
 
 /** Daily 5 (docs/specs/daily5.md): today's five polaroids, the send sheet, and the photo pools. */
-export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles, folders, onSend, reassurance, onCancelSend, nav, loading, onMailbox, onGift, toast, onDismissToast }: Daily5ScreenProps) {
+export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles, folders, onSend, reassurance, sheetText, onCancelSend, nav, loading, onMailbox, onGift, toast, onDismissToast }: Daily5ScreenProps) {
   const [sending, setSending] = useState<(Daily5Card & { pick?: string }) | null>(null);
   const [flying, setFlying] = useState<{ key: number; src: string; color?: string } | null>(null);
   const landed = useCallback(() => setFlying(null), []);
@@ -72,6 +74,7 @@ export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles,
           photo={sending}
           recipients={recipients}
           reassurance={reassurance}
+          {...sheetText}
           initialPick={sending.pick}
           onCancel={() => {
             setSending(null);

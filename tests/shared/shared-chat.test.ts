@@ -46,6 +46,22 @@ describe("shared chat state (SHARE-2, SHARE-8)", () => {
     expect(hasNew(chatReducer(s, { type: "open", conversationId: G, at: 100 }), G)).toBe(false);
   });
 
+  it("SHARE-11: a photo waits in the outbox, never in the thread, until it's out", () => {
+    const photo: ChatAction = { type: "sendMemory", id: "p", conversationId: G, photoId: "x", takenAt: 1, note: "", at: 9, shared: true };
+    const s = run(sync([]), photo, sync([text("b", 5)]));
+    expect(ids(s)).toEqual(["b"]);
+    expect(s.sealed).toHaveLength(1);
+    expect(chatReducer(s, { type: "photoOut", id: "p" }).sealed).toEqual([]);
+    expect(chatReducer(s, sync([], null, [])).sealed).toEqual([]);
+  });
+
+  it("SHARE-13: a photo the server no longer has goes from the chat", () => {
+    const photo: ChatMessage = { id: "p", kind: "memory", from: "bea", at: 3, photoId: "shared:p", takenAt: 1, note: "" };
+    const s = run(sync([photo, text("b", 5)]));
+    expect(ids(s)).toEqual(["p", "b"]);
+    expect(ids(chatReducer(s, sync([text("b", 5)])))).toEqual(["b"]);
+  });
+
   it("SHARE-2: signing out, another account, or leaving the circle removes the messages, and only those", () => {
     const local: ChatAction = { type: "sendText", id: "mine", conversationId: "group:local", text: "x", at: 1 };
     const s = run(local, sync([text("b", 5)]), send("unsent", 6));

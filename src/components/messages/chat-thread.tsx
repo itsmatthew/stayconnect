@@ -19,6 +19,8 @@ type ChatThreadProps = {
   delivered: boolean;
   /** Said under my last message while it hasn't got there. */
   unsent?: string;
+  /** Sends a photo into the chat; without it there's no camera button. */
+  onSendPhoto?: (file: File) => void;
   onBack: () => void;
   onSendText: (text: string) => void;
   /** Groups only: the header logo and name open the group's profile (docs/specs/group-profile.md, GP-1). */
@@ -47,7 +49,7 @@ const myBubble: CSSProperties = { padding: `${s(9)} ${s(13)}`, borderRadius: `${
 /** The server takes no more than this (docs/specs/group-chat-backend.md, CHAT-2). */
 const MESSAGE_MAX = 2000;
 
-export function ChatThread({ party, panes, messages, delivered, unsent, onBack, onSendText, onOpenProfile, onPickHeader }: ChatThreadProps) {
+export function ChatThread({ party, panes, messages, delivered, unsent, onSendPhoto, onBack, onSendText, onOpenProfile, onPickHeader }: ChatThreadProps) {
   const [draft, setDraft] = useState("");
   const group = party.kind === "group";
 
@@ -133,13 +135,14 @@ export function ChatThread({ party, panes, messages, delivered, unsent, onBack, 
           }}
           style={{ flex: "none", boxSizing: "border-box", padding: `${s(10)} ${s(12)} ${s(30)}`, background: PAPER, borderTop: `${s(2)} solid #E2D3A8`, display: "flex", alignItems: "center", gap: s(8) }}
         >
-          {/* TODO(re-evaluate when sending photos in chat is designed): does nothing yet. */}
-          <button type="button" aria-label="Add a photo" style={{ ...roundButton, flex: "none", background: "#FFFBF0" }}>
+          {onSendPhoto && (
+          <PickArea label="Send a photo" onPick={onSendPhoto} style={{ ...roundButton, flex: "none", background: "#FFFBF0" }}>
             <svg width={s(20)} height={s(20)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
               <circle cx="12" cy="13" r="3.5" />
             </svg>
-          </button>
+          </PickArea>
+          )}
           <input
             type="text"
             aria-label={`Message ${party.name}`}

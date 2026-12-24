@@ -8,8 +8,8 @@ import { openArchiveStore } from "@/app/intro/archive/archive-store";
 import { openPhotoStore } from "@/app/intro/daily5/photo-store";
 import type { Share } from "@/app/intro/mail/mail";
 import { openOrnamentStore } from "@/app/intro/ornaments/ornament-store";
-import { SharedError, type CirclesApi, type SharedCircle, type SharedMessage, type SharedService } from "@/app/intro/shared/shared-circles";
-import { useSharedCircles } from "@/app/intro/shared/use-shared-circles";
+import { SharedError, type CirclesApi, type SharedCircle, type SharedMessage, type SharedPhoto, type SharedService } from "@/app/intro/shared/shared-circles";
+import { photoWait, useSharedCircles } from "@/app/intro/shared/use-shared-circles";
 import { initialChatState } from "@/app/intro/messages/conversations";
 
 const CHAT = initialChatState([]);
@@ -28,6 +28,7 @@ function fakeServer() {
   const names: Record<string, string> = {};
   const circles: { id: string; name: string; colorId: string; logo: SharedCircle["logo"]; members: string[] }[] = [];
   const messages: Omit<SharedMessage, "mine">[] = [];
+  const photos: (Omit<SharedPhoto, "mine"> & { sealed: boolean; image: Blob })[] = [];
   const state = { offline: false };
   const as = (user: string): CirclesApi => {
     const up = <T,>(v: () => T) => async () => {
@@ -45,7 +46,13 @@ function fakeServer() {
           members: c.members.map((id) => ({ id, displayName: names[id] ?? "Someone", you: id === user })),
         })),
       ),
-      messages: up(() => messages.filter((m) => mine().some((c) => c.id === m.groupId)).map((m) => ({ ...m, mine: m.senderId === user }))),
+      messages: up(() => ({
+        messages: messages.filter((m) => mine().some((c) => c.id === m.groupId)).map((m) => ({ ...m, mine: m.senderId === user })),
+        photos: photos.filter((p) => mine().some((c) => c.id === p.groupId) && (p.senderId !== user || !p.sealed)).map((p) => ({ ...p, mine: p.senderId === user })),
+      })),
+      sendPhoto: (groupId, p) =>
+        up(() => void photos.push({ id: p.id, caption: p.caption, fileDated: p.fileDated, sealed: p.sealed, image: p.image, groupId, senderId: user, takenAt: new Date(p.takenAt).toISOString(), createdAt: new Date().toISOString() }))(),
+      image: (id) => up(() => photos.find((p) => p.id === id)!.image)(),
       setName: (name) => up(() => void (names[user] = name))(),
       create: (look) =>
         up(() => {
@@ -64,11 +71,12 @@ function fakeServer() {
         })(),
       send: (groupId, m) =>
         up(() => {
+          photos.forEach((p) => p.groupId === groupId && p.senderId !== user && (p.sealed = false));
           if (!messages.some((x) => x.id === m.id)) messages.push({ ...m, groupId, senderId: user, createdAt: new Date().toISOString() });
         })(),
     };
   };
-  return { as, circles, messages, names, state };
+  return { as, circles, messages, photos, names, state };
 }
 
 type Opts = { user: string; name: string; signedIn?: boolean; token?: string; share?: Share; clear?: () => void };
@@ -83,6 +91,8 @@ function open(server: ReturnType<typeof fakeServer>, { user, name, signedIn = tr
     openArchive: () => openArchiveStore(`sh-archive-${id}`),
     openOrnaments: () => openOrnamentStore(`sh-orn-${id}`),
     hasFace: async () => true,
+    decode: async (f: File) => f,
+    readCapture: async () => undefined,
     share: () => share ?? { share: async () => "shared" as const },
     inviteLink: { read: () => token ?? null, clear },
     // The tour has its own tests; here it would only be in the way.
@@ -173,6 +183,99 @@ describe("chatting (SHARE-7, SHARE-8)", () => {
   });
 });
 
+describe("photos (SHARE-11, SHARE-12)", () => {
+  /** One old photo in the pool of the next app opened, picked for Daily 5. */
+  async function withPhoto() {
+    const store = await openPhotoStore(`sh-photos-${n + 1}`);
+    await store.add({ pool: "mine", fileKey: "lake", takenAt: new Date(2019, 6, 2).getTime(), image: new Blob(["lake"], { type: "image/jpeg" }) });
+    store.close();
+  }
+  async function sendFromDaily5(note: string) {
+    await waitFor(() => expect(screen.getAllByText("Red Robin").length).toBeGreaterThan(0));
+    toTab("Daily 5");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Send this photo to someone" }))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Red Robin" }));
+    screen.getByText(/Only this photo leaves your phone/);
+    fireEvent.change(screen.getByLabelText(/something specific you remember/), { target: { value: note } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  }
+
+  it("SHARE-11: a Daily 5 photo reaches a friend, and shows for its sender only once they answer", async () => {
+    const server = fakeServer();
+    started(server, "maya", "jo");
+    await withPhoto();
+    open(server, { user: "maya", name: "Maya" });
+    await sendFromDaily5("the lake");
+    await waitFor(() => expect(server.photos).toMatchObject([{ groupId: "g1", senderId: "maya", caption: "the lake", sealed: true }]));
+    toTab("Circles");
+    await openThread();
+    await comeBack();
+    expect(screen.queryByText("the lake")).toBeNull();
+
+    cleanup();
+    localStorage.clear();
+    open(server, { user: "jo", name: "Jo" });
+    const box = await openThread();
+    await screen.findByText("the lake");
+    await waitFor(() => expect(document.querySelector("figure img")).toBeTruthy());
+    say(box, "that night!");
+    await screen.findByText("Delivered");
+
+    cleanup();
+    localStorage.clear();
+    open(server, { user: "maya", name: "Maya" });
+    await openThread();
+    await screen.findByText("the lake");
+  });
+
+  it("SHARE-11: with no connection it says so once, waits, and sends later", async () => {
+    const server = fakeServer();
+    started(server, "maya", "jo");
+    await withPhoto();
+    open(server, { user: "maya", name: "Maya" });
+    await waitFor(() => expect(screen.getAllByText("Red Robin").length).toBeGreaterThan(0));
+    server.state.offline = true;
+    await sendFromDaily5("later");
+    await screen.findByText("Your photo hasn’t gone out yet. We’ll keep trying while the app is open.");
+    server.state.offline = false;
+    await comeBack();
+    expect(server.photos).toHaveLength(0); // still inside the 5 second wait
+    const later = Date.now() + photoWait(1);
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    await comeBack();
+    await screen.findByText("Your photo made it there.");
+    expect(server.photos).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
+  it("SHARE-11: a circle with nobody else in it isn't offered", async () => {
+    const server = fakeServer();
+    started(server, "maya");
+    await withPhoto();
+    open(server, { user: "maya", name: "Maya" });
+    await waitFor(() => expect(screen.getAllByText("Red Robin").length).toBeGreaterThan(0));
+    toTab("Daily 5");
+    fireEvent.click((await screen.findAllByRole("button", { name: "Send this photo to someone" }))[0]);
+    await screen.findByText("Photos can go to a circle once a friend has joined.");
+  });
+
+  it("SHARE-12: a photo from the chat shows at once, and a failed one says so", async () => {
+    const server = fakeServer();
+    started(server, "maya", "jo");
+    open(server, { user: "maya", name: "Maya" });
+    await openThread();
+    const pick = () => fireEvent.change(screen.getByLabelText("Send a photo"), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg", lastModified: Date.UTC(2020, 0, 5, 12) })] } });
+    server.state.offline = true;
+    pick();
+    await screen.findByText("Your photo didn’t send. Tap the camera to try again.");
+    server.state.offline = false;
+    pick();
+    await screen.findByLabelText("Memory from Jan 5, 2020");
+    expect(server.photos).toMatchObject([{ sealed: false, fileDated: true }]);
+    expect(screen.queryByText(/Tap the camera/)).toBeNull();
+  });
+});
+
 describe("signing out (SHARE-2)", () => {
   it("takes the circles and messages off this device", async () => {
     const server = fakeServer();
@@ -236,7 +339,7 @@ describe("one circle per draft (SHARE-4)", () => {
   it("sharing again after changing the name updates the circle instead of making another", async () => {
     const server = fakeServer();
     const service: SharedService = { account: { status: "in", userId: "maya" }, signIn: () => {}, api: server.as("maya"), origin: "https://x.test" };
-    const { result } = renderHook(() => useSharedCircles(service, { name: "Maya", inMessages: false, chat: CHAT, dispatch: NOTHING }));
+    const { result } = renderHook(() => useSharedCircles(service, { store: null, onNotice: NOTHING, name: "Maya", inMessages: false, chat: CHAT, dispatch: NOTHING }));
     const first = await act(() => result.current.start("draft", { name: "Robin", colorId: "red", logo: "crest" }));
     const second = await act(() => result.current.start("draft", { name: "Red Robin", colorId: "red", logo: "badge" }));
     expect(second).toEqual(first);
