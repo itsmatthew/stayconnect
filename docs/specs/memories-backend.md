@@ -23,7 +23,7 @@ Callers pass the acting `userId` (the verified Clerk user id). This layer never 
 ## Reading
 
 - **BE-7** `listInbox(userId)` returns memories the user received, newest first, only while they are still a member of that group, and never deleted or expired.
-- **BE-8** Sealed until reply: `listSent(userId)` returns a memory the user sent only once at least one recipient who is still a member of the group has replied to it. Before that it is absent, not merely hidden in the response. After a reply it includes who replied.
+- **BE-8** Sealed until reply: `listSent(userId)` returns a memory the user sent only once at least one recipient who is still a member of the group has replied to it. Before that it is absent, not merely hidden in the response. After a reply it includes who replied. A photo sent in the chat isn't sealed (PHOTO-4 in `docs/specs/circle-photos-backend.md`), so BE-9 lets its sender read it from the start.
 - **BE-9** `getMemory(userId, memoryId)` returns a memory only to one of its current recipients, or to its sender once it is unsealed (BE-8). Every other case, including an id that does not exist, throws the same `NotFoundError`.
 
 ## Replying and deleting

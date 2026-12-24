@@ -1,4 +1,5 @@
 import { listMessages, sendMessage, type Message } from "../messages";
+import { listPhotos } from "../photos";
 import { handle, json, parseBody, type Deps } from "./kit";
 import { sendMessageBody } from "./schemas";
 
@@ -12,7 +13,10 @@ export function sendMessageHandler(req: Request, groupId: string, deps: Deps): P
   });
 }
 
-/** GET /api/messages (API-28) */
+/** GET /api/messages (API-28): text and photos, for every circle at once. */
 export function listMessagesHandler(req: Request, deps: Deps): Promise<Response> {
-  return handle(req, deps, async ({ db, userId }) => json({ messages: (await listMessages(db, userId)).map((m) => view(m, userId)) }));
+  return handle(req, deps, async ({ db, userId }) => {
+    const [messages, photos] = await Promise.all([listMessages(db, userId), listPhotos(db, userId)]);
+    return json({ messages: messages.map((m) => view(m, userId)), photos: photos.map((p) => ({ ...p, mine: p.senderId === userId })) });
+  });
 }

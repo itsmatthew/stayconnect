@@ -26,17 +26,19 @@ export class HttpError extends Error {
   }
 }
 
+export const NO_STORE = { "Cache-Control": "private, no-store" };
+
 export function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+  return Response.json(body, { status, headers: NO_STORE });
 }
 
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
  * Wraps every endpoint with the shared rules, in order: session (API-1), origin (API-2), content type (API-3),
- * then the handler. Known errors map to statuses (API-5); anything else is a generic 500 (API-6).
+ * `accepts` for the photo upload, then the handler. Known errors map to statuses (API-5); anything else is a generic 500 (API-6).
  */
-export async function handle(req: Request, deps: Deps, run: (ctx: Ctx) => Promise<Response>): Promise<Response> {
+export async function handle(req: Request, deps: Deps, run: (ctx: Ctx) => Promise<Response>, accepts = "application/json"): Promise<Response> {
   try {
     const userId = await deps.getUserId().catch(() => null);
     if (!userId) throw new HttpError(401, "unauthorized");
@@ -45,7 +47,7 @@ export async function handle(req: Request, deps: Deps, run: (ctx: Ctx) => Promis
       const origin = req.headers.get("origin");
       if (origin !== null && !sameHost(origin, req.url)) throw new HttpError(403, "forbidden");
     }
-    if (req.body !== null && !isJson(req.headers.get("content-type"))) throw new HttpError(415, "unsupported_media_type");
+    if (req.body !== null && !isType(req.headers.get("content-type"), accepts)) throw new HttpError(415, "unsupported_media_type");
 
     return await run({ req, db: deps.db, userId });
   } catch (err) {
@@ -84,8 +86,8 @@ function errorResponse(err: unknown): Response {
   return json({ error: "internal" }, 500);
 }
 
-function isJson(contentType: string | null): boolean {
-  return contentType !== null && contentType.split(";")[0].trim().toLowerCase() === "application/json";
+function isType(contentType: string | null, accepts: string): boolean {
+  return contentType !== null && contentType.split(";")[0].trim().toLowerCase() === accepts;
 }
 
 // TODO(re-evaluate when this is first deployed to a Vercel preview): confirm the browser's Origin host equals the host in req.url;
