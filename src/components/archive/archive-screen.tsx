@@ -1,6 +1,6 @@
 import { useState } from "react";
 import "./archive.css";
-import { BellIcon } from "../home/icons";
+import { Initial } from "../home/header-actions";
 import type { NavProps } from "../home/main-nav";
 import { FRAUNCES, INK, NAVY, s } from "../home/units";
 import { TabFrame } from "../shell/tab-frame";
@@ -27,21 +27,19 @@ type ArchiveScreenProps = {
 export const FEED_PAGE = 20;
 
 /**
- * The Archive (docs/specs/archive.md), from the designer's Archive feed: a bell, "Archive" and you over a double rule,
- * this week's card, then everyone's posts, newest first. On wide screens the bell and you are in the top bar already.
+ * The Archive (docs/specs/archive.md), from the designer's Archive feed: "Archive" and you over a double rule,
+ * this week's card, then everyone's posts, newest first. On wide screens you are in the top bar already.
  */
 export function ArchiveScreen({ week, slots, posts, onPost, onMessage, picker, onPick, onConfirmPost, onCancelPost, nav }: ArchiveScreenProps) {
   const [shown, setShown] = useState(FEED_PAGE);
   return (
     <TabFrame nav={nav}>
       <header style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", padding: `${s(30)} ${s(10)} 0` }}>
-        <button type="button" aria-label="Notifications, 1 new" className="md:invisible" style={{ justifySelf: "start", position: "relative", width: 44, height: 44, padding: 0, border: 0, background: "none", color: NAVY, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-          <BellIcon size={s(20)} />
-          <span aria-hidden="true" style={{ position: "absolute", right: s(10), top: s(9), width: s(7), height: s(7), borderRadius: "50%", background: "#E0482B" }} />
-        </button>
+        {/* TODO(re-evaluate when notifications exist): the design's bell goes here. */}
+        <span />
         <h1 style={{ margin: 0, fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(26), letterSpacing: s(-0.4) }}>Archive</h1>
         <button type="button" aria-label="Your profile" className="md:invisible" onClick={() => nav.onNavigate?.("Me")} style={{ justifySelf: "end", width: 44, height: 44, padding: 0, border: 0, background: "none", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-          <span aria-hidden="true" style={{ width: s(36), height: s(36), boxSizing: "border-box", borderRadius: "50%", border: `${s(2)} solid ${INK}`, background: "#F0BE50", color: INK, fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(15), display: "flex", alignItems: "center", justifyContent: "center" }}>J</span>
+          <span aria-hidden="true" style={{ width: s(36), height: s(36), boxSizing: "border-box", borderRadius: "50%", border: `${s(2)} solid ${INK}`, background: "#F0BE50", color: INK, fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(15), display: "flex", alignItems: "center", justifyContent: "center" }}><Initial name={nav.name} size={s(20)} /></span>
         </button>
       </header>
       {/* The design's double rule under the title. */}

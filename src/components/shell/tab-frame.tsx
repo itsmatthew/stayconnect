@@ -20,7 +20,7 @@ export function TabFrame({ nav, children }: { nav: NavProps; children: ReactNode
         <Wordmark size={30} ink={NAVY} />
         <TopNav {...nav} />
         <div style={{ justifySelf: "end" }}>
-          <HeaderActions avatarSize={46} iconSize={22} color={NAVY} />
+          <HeaderActions nav={nav} avatarSize={46} />
         </div>
       </header>
       <main className="relative min-h-0 flex-1 overflow-y-auto">

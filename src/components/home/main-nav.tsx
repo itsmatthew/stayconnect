@@ -3,7 +3,8 @@ import { ArchiveIcon, CirclesIcon, DailyIcon, MeIcon, MessagesIcon } from "./ico
 import { CREAM, KARLA, s } from "./units";
 
 export type NavLabel = "Circles" | "Daily 5" | "Archive" | "Messages" | "Me";
-export type NavProps = { current: NavLabel; onNavigate?: (to: NavLabel) => void };
+/** `name` is yours, for the initial at the top (HOME-6). */
+export type NavProps = { current: NavLabel; onNavigate?: (to: NavLabel) => void; name?: string };
 
 type Item = { label: NavLabel; icon: (size: string) => ReactNode; color: string };
 const ITEMS: Item[] = [

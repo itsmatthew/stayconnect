@@ -4,7 +4,7 @@ import { CircleToggle, type CirclesView } from "../home/circle-toggle";
 import { HeaderActions, Wordmark } from "../home/header-actions";
 import { BottomNav, TopNav, type NavProps } from "../home/main-nav";
 import { Scenery, useSceneIds } from "../home/scenery/scenery";
-import { INK, KARLA, s } from "../home/units";
+import { KARLA, s } from "../home/units";
 import { TreeMailbox } from "../mail/tree-mailbox";
 import { TapHint, TapRing } from "../onboarding/tap-hint";
 import { CircleTree } from "./circle-tree";
@@ -131,7 +131,7 @@ function PhoneLayout(props: CircleScreenProps) {
             }}
           >
             <Wordmark size={28} />
-            <HeaderActions />
+            <HeaderActions nav={nav} />
           </div>
           <div style={{ position: "absolute", left: s(55), top: s(104) }}>
             <CircleToggle value={view} onChange={onViewChange} />
@@ -215,7 +215,7 @@ function WideLayout(props: CircleScreenProps) {
           <Wordmark size={34} />
           <TopNav {...nav} />
           <div style={{ justifySelf: "end" }}>
-            <HeaderActions avatarSize={50} iconSize={24} color={INK} />
+            <HeaderActions nav={nav} avatarSize={50} />
           </div>
         </header>
       </div>

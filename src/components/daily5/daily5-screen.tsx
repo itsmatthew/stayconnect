@@ -47,7 +47,7 @@ export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles,
       {/* Phones only: wide screens have the header in the frame. Display lives in the classes so md:hidden wins. */}
       <div className="flex items-center justify-between md:hidden" style={{ padding: `${s(44)} ${s(20)} 0` }}>
         <Wordmark size={28} ink={NAVY} />
-        <HeaderActions color={NAVY} />
+        <HeaderActions nav={nav} />
       </div>
 
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", padding: `${s(10)} ${s(20)} ${s(12)}` }}>

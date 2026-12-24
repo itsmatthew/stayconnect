@@ -170,3 +170,19 @@ describe("who is asked (ONB-23)", () => {
     expect(await screen.findByRole("dialog", { name: "Your tree’s planted" })).toBeTruthy();
   });
 });
+
+describe("Your account, at the top (HOME-6)", () => {
+  it("shows the first letter of your own name on every tab, and opens Me", async () => {
+    localStorage.setItem(aboutKey(""), JSON.stringify({ name: "maya", places: [], done: true }));
+    render(app());
+    const faces = () => screen.getAllByRole("button", { name: /^Your (account|profile)$/ });
+    const tab = (name: string) => fireEvent.click(within(screen.getAllByRole("navigation", { name: "Main" })[0]).getByRole("button", { name }));
+    await waitFor(() => expect(faces()[0].textContent).toBe("M"));
+    for (const name of ["Daily 5", "Archive", "Messages", "Me", "Circles"]) {
+      tab(name);
+      expect(faces().map((b) => b.textContent)).toEqual(faces().map(() => "M"));
+    }
+    fireEvent.click(faces()[0]);
+    expect(within(screen.getAllByRole("navigation", { name: "Main" })[0]).getByRole("button", { name: "Me" }).getAttribute("aria-current")).toBe("page");
+  });
+});

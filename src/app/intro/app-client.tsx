@@ -365,7 +365,7 @@ export function AppClient({
     setMeOnShelf(true);
     setTab("Me");
   };
-  const nav = { current: tab, onNavigate: navigate };
+  const nav = { current: tab, onNavigate: navigate, name: myName || undefined };
   const openConversation = (id: string) => {
     dispatch({ type: "open", conversationId: id, at: now() });
     setOpenThread(id);

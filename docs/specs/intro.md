@@ -13,5 +13,6 @@ Tests: `tests/intro/`.
 | INTRO-6 | Under `prefers-reduced-motion`, all fades are 0.2s. |
 | INTRO-7 | Home is the Home — Your Circles screen (`docs/specs/home.md`). It is `inert` until the intro is done, so it can't be focused under the video. Once done, the faded-out videos stay in place but let taps and clicks through to home. |
 | INTRO-8 | At 768px and up the video plays in a centered full-height 1170:2532 column, and a blurred, darkened, enlarged, `aria-hidden` copy of the video fills the sides. Below 768px the video fills the screen with no backdrop. |
+| INTRO-9 | **The front door.** The bare address (`/`) goes straight to `/intro`. Every page is titled "Now & Then", and a shared link previews as "Now & Then", "Built for your inner circle. No followers, no likes, nothing to perform." |
 
 INTRO-6 and the visual parts of INTRO-8 are CSS media behaviour that jsdom can't evaluate. The tests assert the classes are present, and the real behaviour is checked by hand in a browser.

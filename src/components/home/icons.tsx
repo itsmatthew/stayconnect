@@ -22,18 +22,6 @@ function Icon({ size, strokeWidth, children }: { size: string; strokeWidth: numb
 
 type IconProps = { size: string };
 
-export const SearchIcon = ({ size }: IconProps) => (
-  <Icon size={size} strokeWidth={2.4}>
-    <circle cx="11" cy="11" r="6.5" />
-    <path d="M16 16l4.5 4.5" />
-  </Icon>
-);
-export const BellIcon = ({ size }: IconProps) => (
-  <Icon size={size} strokeWidth={2.4}>
-    <path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z" />
-    <path d="M10 21h4" />
-  </Icon>
-);
 export const CirclesIcon = ({ size }: IconProps) => (
   <Icon size={size} strokeWidth={2.2}>
     <circle cx="12" cy="9" r="6" />

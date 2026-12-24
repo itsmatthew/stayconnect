@@ -158,7 +158,9 @@ describe("Home — Your Circles", () => {
     for (const layout of [phone, wide]) {
       const w = within(layout);
       expect(w.getByText("Now & Then")).toBeTruthy();
-      for (const name of ["Search", "Notifications, 1 new", "Your account"]) expect(w.getByRole("button", { name })).toBeTruthy();
+      expect(w.getByRole("button", { name: "Your account" })).toBeTruthy();
+      // Nothing that does nothing: these come back when they work.
+      for (const name of [/^Search/, /^Notifications/]) expect(w.queryByRole("button", { name })).toBeNull();
       const nav = w.getByRole("navigation", { name: "Main" });
       const labels = ["Circles", "Daily 5", "Archive", "Messages", "Me"];
       const items = labels.map((name) => within(nav).getByRole("button", { name }));
@@ -196,12 +198,14 @@ describe("Home — Your Circles", () => {
     expect(toggle.style.transform).toBe("translateX(-50%)");
   });
 
-  it("wide nav shows Me as the person icon; the J avatar is only Your account (HOME-6)", () => {
+  it("wide nav shows Me as the person icon; Your account shows the person icon until you have a name (HOME-6)", () => {
     const { wide } = renderHome();
     const me = within(within(wide).getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Me" });
     expect(me.textContent).toBe("Me");
     expect(me.querySelector("svg")).not.toBeNull();
-    expect(within(wide).getByRole("button", { name: "Your account" }).textContent).toBe("J");
+    const account = within(wide).getByRole("button", { name: "Your account" });
+    expect(account.textContent).toBe("");
+    expect(account.querySelector("svg")).not.toBeNull();
   });
 
   it("wide small trees stay clear of every group label (HOME-8)", () => {
