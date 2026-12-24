@@ -35,6 +35,8 @@ export type ProfileControls = {
   rename: (groupId: string, raw: string) => Promise<void>;
   /** Saves a picked photo as a header photo, with its capture date (GP-12). */
   setHeaderPhoto: (groupId: string, slot: HeaderSlotName, file: File) => Promise<void>;
+  /** Shares an invite to a circle you started; undefined for any other (SHARE-9). Answers with what to say about it. */
+  invite?: (groupId: string) => (() => Promise<string | undefined>) | undefined;
 };
 
 type ProfileClientProps = {
@@ -68,6 +70,8 @@ const photoOf = (m: MemoryMessage, urls: Record<string, string>): ProfilePhoto =
 export function ProfileClient({ group, party, chat, friends, store, now, controls, onBack, onChangeLogo, onOpenFriend }: ProfileClientProps) {
   const [viewing, setViewing] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [inviteNote, setInviteNote] = useState<string>();
+  const invite = controls.invite?.(group.id);
   const [goalOpen, setGoalOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
@@ -129,6 +133,8 @@ export function ProfileClient({ group, party, chat, friends, store, now, control
         onChangeLogo={onChangeLogo}
         onChangeColor={() => setColorOpen(true)}
         onRename={() => setRenameOpen(true)}
+        onInvite={invite && (() => void invite().then(setInviteNote))}
+        inviteNote={inviteNote}
         onViewOrnament={setViewing}
         onAddOrnament={setEditing}
         onSeeAll={() => setAllShown(PAGE)}

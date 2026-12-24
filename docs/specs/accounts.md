@@ -2,6 +2,8 @@
 
 > **Status: TODO, not built.** The plan from `docs/adr/0002-accounts-and-notifications.md`. Nothing here exists in the app yet, there are no tests for it, and the rows carry no spec IDs. When a branch builds a part, its items become numbered rows (`ACC-1`, …) with a failing test, in the same PR as the code.
 
+> The first part is built, behind a switch: signing in to share or join a circle, and circles and chat on the server. Its rules are in `docs/specs/shared-circles.md`.
+
 ## When you're asked
 
 - Signed out, everything you can do alone works: the intro, the questions, Daily 5, the Archive, your circle, plans, nudges you act on yourself (they open your own messages app until you sign in), and the Sunday check-in.
