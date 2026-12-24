@@ -23,11 +23,13 @@ import {
   listOrder,
   ME,
   sealedCounts,
+  sendStatus,
   showsDelivered,
   visibleMessages,
   type ChatAction,
   type ChatMessage,
   type ChatState,
+  type SendStatus,
 } from "./conversations";
 import { formatChatTime } from "./format";
 import { usePhotoUrls } from "./use-photo-urls";
@@ -39,6 +41,8 @@ type MessagesClientProps = {
   store: PhotoStore | null;
   groups: readonly CircleGroup[];
   friends: readonly Friend[];
+  /** People in your shared circles, for names and faces only: there are no 1:1 chats with them yet (docs/specs/shared-circles.md). */
+  members?: readonly Friend[];
   /** What a recipient says when "simulate reply" fires (MSG-6). */
   replies: readonly string[];
   /** A thread to open straight away, e.g. tapping someone in Your circle (docs/specs/circle.md, CIRCLE-6). */
@@ -64,15 +68,18 @@ export type LogoControls = {
 
 /** Saved logos are at most this big (LOGO-4). */
 const LOGO_MAX = 512;
+const NOBODY: readonly Friend[] = [];
+const UNSENT: Record<SendStatus, string> = { sending: "Sending…", waiting: "Not sent yet. We’ll keep trying.", failed: "This one couldn’t be sent." };
 const noLogos: LogoControls = { lineOf: () => undefined, canUndo: () => false, onSave: () => {}, onUndo: () => {}, decode: async (f) => f, crop: async (image) => image };
 
-export function MessagesClient({ chat, dispatch, now, store, groups, friends, replies, initialOpenId = null, nav, logos = noLogos, profile }: MessagesClientProps) {
+export function MessagesClient({ chat, dispatch, now, store, groups, friends, members = NOBODY, replies, initialOpenId = null, nav, logos = noLogos, profile }: MessagesClientProps) {
   const [logoOpen, setLogoOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const picked = usePickedPhoto(logos.decode);
   const [openId, setOpenId] = useState<string | null>(initialOpenId);
   const parties = useMemo(() => new Map<string, Party>([...groups.map(groupParty), ...friends.map(friendParty)].map((p) => [p.id, p])), [groups, friends]);
-  const friendById = useMemo(() => new Map(friends.map((f) => [f.id, f])), [friends]);
+  const everyone = useMemo(() => [...friends, ...members], [friends, members]);
+  const friendById = useMemo(() => new Map(everyone.map((f) => [f.id, f])), [everyone]);
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
   const nameOf = (id: string) => friendById.get(id)?.name;
 
@@ -138,7 +145,7 @@ export function MessagesClient({ chat, dispatch, now, store, groups, friends, re
             group={circleGroup}
             party={group}
             chat={chat}
-            friends={friends}
+            friends={everyone}
             store={store}
             now={now}
             controls={profile}
@@ -153,6 +160,7 @@ export function MessagesClient({ chat, dispatch, now, store, groups, friends, re
           messages={visibleMessages(chat, openId)}
           noteText={(by, name) => renameNote(by, name, nameOf)}
           delivered={showsDelivered(chat, openId)}
+          unsent={unsentLine(sendStatus(chat, openId))}
           store={store}
           senderOf={(from) => {
             const f = friendById.get(from);
@@ -201,6 +209,8 @@ export function MessagesClient({ chat, dispatch, now, store, groups, friends, re
   );
 }
 
+const unsentLine = (status: SendStatus | undefined) => status && UNSENT[status];
+
 /** Now, then: a circle's header is its last time together, then its first photo together (GP-12); a friend's, placeholder people now and then. */
 function headerPanes(party: Party, groups: Map<string, CircleGroup>): readonly [ThreadPane, ThreadPane] {
   const g = party.kind === "group" ? groups.get(party.id.slice("group:".length)) : undefined;
@@ -224,6 +234,7 @@ type ThreadProps = {
   /** A rename note's words (RENAME-5). */
   noteText: (by: string, name: string) => string;
   delivered: boolean;
+  unsent?: string;
   store: PhotoStore | null;
   senderOf: (from: string) => ThreadMessage["sender"];
   onBack: () => void;

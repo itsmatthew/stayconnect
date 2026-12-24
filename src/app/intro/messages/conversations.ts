@@ -11,18 +11,24 @@ type Base = { id: string; from: string; at: number };
 /** `fileDated`: `takenAt` is the file's modified date, not a capture date (docs/specs/daily5.md, D5-4). `art`: demo memories have no stored photo, so they draw this. */
 type MemoryFields = { photoId: string; takenAt: number; note: string; fileDated?: true; art?: ArtKind };
 /** `note`: a small line in the thread, not a bubble (docs/specs/group-rename.md, RENAME-5). `name` is the group's new name. */
-export type ChatMessage = (Base & { kind: "text"; text: string }) | (Base & { kind: "memory" } & MemoryFields) | (Base & { kind: "note"; name: string });
+/** On its way to a shared circle (docs/specs/shared-circles.md, SHARE-8): `waiting` will be tried again, `failed` won't. No status: it's there. */
+export type SendStatus = "sending" | "waiting" | "failed";
+export type ChatMessage = (Base & { kind: "text"; text: string; status?: SendStatus }) | (Base & { kind: "memory" } & MemoryFields) | (Base & { kind: "note"; name: string });
 
 /** `id` is "group:<group id>" or "friend:<friend id>". */
-export type Conversation = { id: string; messages: ChatMessage[]; lastOpenedAt: number };
+export type Conversation = { id: string; messages: ChatMessage[]; lastOpenedAt: number; /** Its messages come from the server. */ shared?: true };
 
 export type SealedMemory = { id: string; conversationId: string; photoId: string; takenAt: number; note: string; sentAt: number; fileDated?: true };
 
-export type ChatState = { conversations: Record<string, Conversation>; sealed: SealedMemory[] };
+export type ChatState = { conversations: Record<string, Conversation>; sealed: SealedMemory[]; /** Whose shared chats these are: another account on this device never sees them. */ sharedBy?: string };
 
 export type ChatAction =
   | { type: "sendMemory"; id: string; conversationId: string; photoId: string; takenAt: number; note: string; at: number; fileDated?: true }
-  | { type: "sendText"; id: string; conversationId: string; text: string; at: number }
+  | { type: "sendText"; id: string; conversationId: string; text: string; at: number; shared?: true }
+  /** Everything the server has for this person's circles; `by` null when signed out. */
+  | { type: "sync"; by: string | null; circles: readonly string[]; messages: readonly { conversationId: string; message: ChatMessage }[] }
+  /** A shared message got there (no status) or didn't. */
+  | { type: "settle"; conversationId: string; id: string; status?: SendStatus }
   | { type: "receiveReply"; id: string; conversationId: string; from: string; text: string; at: number }
   | { type: "rename"; id: string; conversationId: string; by: string; name: string; at: number }
   | { type: "open"; conversationId: string; at: number }
@@ -42,6 +48,35 @@ function append(state: ChatState, conversationId: string, messages: ChatMessage[
   };
 }
 
+/** Opened now, or as of the newest message if the server's clock is ahead of this device's. */
+const seenUpTo = (c: Conversation, at: number) => (c.shared ? Math.max(at, ...c.messages.map((m) => m.at)) : at);
+
+function withStatus(m: Extract<ChatMessage, { kind: "text" }>, status?: SendStatus): ChatMessage {
+  const next = { ...m };
+  delete next.status;
+  return status ? { ...next, status } : next;
+}
+const unsent = (m: ChatMessage) => m.kind === "text" && !!m.status;
+
+/** The server's messages replace this device's copies; what hasn't got there yet stays, last. Chats that aren't this person's go. */
+function sync(state: ChatState, { by, circles, messages }: Extract<ChatAction, { type: "sync" }>): ChatState {
+  const mine = new Set(state.sharedBy === by ? circles : []);
+  const conversations = Object.fromEntries(Object.entries(state.conversations).filter(([id, c]) => !c.shared || mine.has(id)));
+  let changed = Object.keys(conversations).length !== Object.keys(state.conversations).length || (state.sharedBy ?? null) !== by;
+  for (const id of circles) {
+    const c = conversations[id] ?? empty(id);
+    const theirs = messages.filter((m) => m.conversationId === id).map((m) => m.message);
+    const known = new Set(theirs.map((m) => m.id));
+    const kept = c.messages.filter((m) => !known.has(m.id));
+    const next = [...[...kept.filter((m) => !unsent(m)), ...theirs].sort((a, b) => a.at - b.at), ...kept.filter(unsent)];
+    if (c.shared && JSON.stringify(next) === JSON.stringify(c.messages)) continue;
+    conversations[id] = { ...c, shared: true, messages: next };
+    changed = true;
+  }
+  if (!changed) return state;
+  return { conversations, sealed: state.sealed, ...(by ? { sharedBy: by } : {}) };
+}
+
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case "sendMemory": {
@@ -51,8 +86,16 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "sendText": {
       const text = action.text.trim();
       if (!text) return state;
-      const msg: ChatMessage = { id: action.id, kind: "text", from: ME, at: action.at, text };
-      return append(state, action.conversationId, [msg], { lastOpenedAt: action.at });
+      const msg: ChatMessage = { id: action.id, kind: "text", from: ME, at: action.at, text, ...(action.shared ? { status: "sending" as const } : {}) };
+      return append(state, action.conversationId, [msg], { lastOpenedAt: action.at, ...(action.shared ? { shared: true as const } : {}) });
+    }
+    case "sync":
+      return sync(state, action);
+    case "settle": {
+      const c = state.conversations[action.conversationId];
+      if (!c?.messages.some((m) => m.id === action.id)) return state;
+      const messages = c.messages.map((m) => (m.id === action.id && m.kind === "text" ? withStatus(m, action.status) : m));
+      return { ...state, conversations: { ...state.conversations, [c.id]: { ...c, messages } } };
     }
     case "receiveReply": {
       const { conversationId } = action;
@@ -79,7 +122,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
     case "open": {
       const c = state.conversations[action.conversationId];
       if (!c) return state;
-      return { ...state, conversations: { ...state.conversations, [c.id]: { ...c, lastOpenedAt: action.at } } };
+      return { ...state, conversations: { ...state.conversations, [c.id]: { ...c, lastOpenedAt: seenUpTo(c, action.at) } } };
     }
     case "load":
       return action.state;
@@ -108,7 +151,13 @@ export function hasNew(state: ChatState, conversationId: string): boolean {
 /** "Delivered" shows under my last message only when it's the last visible message. A note isn't a message (RENAME-6). */
 export function showsDelivered(state: ChatState, conversationId: string): boolean {
   const m = last(state, conversationId);
-  return m?.from === ME && m.kind !== "note";
+  return m?.from === ME && m.kind !== "note" && !unsent(m);
+}
+
+/** What to say under my last message while it isn't there yet (SHARE-8). */
+export function sendStatus(state: ChatState, conversationId: string): SendStatus | undefined {
+  const m = last(state, conversationId);
+  return m?.kind === "text" ? m.status : undefined;
 }
 
 /** Conversations with a visible message, minus the pinned ones, most recent activity first. */

@@ -42,6 +42,8 @@ type Props = StartCircleView & {
   /** Step 1's back arrow: "Back to the letter", or "Close" when it was opened from Home (HOME-24). */
   firstBackLabel?: string;
   onShare: () => void;
+  /** Said above "Share invite" when sharing needs something first, or didn't work. */
+  note?: string;
   onDone: () => void;
 };
 
@@ -369,6 +371,9 @@ function InviteStep(p: StepProps) {
         <span style={{ fontSize: s(10.5), fontWeight: 800, letterSpacing: ".16em", textTransform: "uppercase", color: LABEL }}>sent with it</span>
         <span style={{ maxWidth: s(250), padding: `${s(9)} ${s(14)}`, borderRadius: `${s(18)} ${s(18)} ${s(6)} ${s(18)}`, background: "#0A84FF", color: "#fff", fontFamily: "-apple-system, 'Helvetica Neue', var(--font-karla), sans-serif", fontSize: s(15), lineHeight: 1.3 }}>{p.message}</span>
       </div>
+      <p role="status" style={{ position: "absolute", left: s(24), right: s(24), bottom: s(106), margin: 0, textAlign: "center", fontSize: s(13), fontWeight: 700, lineHeight: 1.3, color: "#B43A2A" }}>
+        {p.note && <span style={{ display: "inline-block", padding: `${s(6)} ${s(12)}`, borderRadius: s(12), background: "#FFFBF0" }}>{p.note}</span>}
+      </p>
       <button type="button" onClick={p.onShare} style={footButton(p.color)}>
         <svg width={s(20)} height={s(20)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 15V3M7 8l5-5 5 5" />

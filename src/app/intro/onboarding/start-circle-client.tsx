@@ -11,7 +11,8 @@ import { cleanName, colorClash, inviteMessage, nameReady, startDraft, startReduc
 
 /** A circle's invite link. TODO(server): issue #26's invites; the local fake carries the circle in the link. */
 export interface CircleInvites {
-  create(circle: { id: string; name: string; colorId: string; from?: string }): Promise<{ link: string }>;
+  /** `circleId`: the circle's id on the server, when it's made there (docs/specs/shared-circles.md, SHARE-4). */
+  create(circle: { id: string; name: string; colorId: string; logo?: LogoStyle; from?: string }): Promise<{ link: string; circleId?: string }>;
 }
 
 /** What starting a circle hands back: the circle, its logo as an image, and the photos picked for its header (ONB-13). */
@@ -24,6 +25,8 @@ type Props = {
   now: () => number;
   invites: CircleInvites;
   share: Share;
+  /** Asks for a sign-in and answers true if you need one before sharing (SHARE-4). */
+  signInFirst?: () => boolean;
   /** Makes the circle: called once it's shared or copied (ONB-11). */
   onCreate: (made: NewCircle) => void;
   /** Step 1's back arrow (ONB-7): back to the letter, or closing, as `leaveLabel` says. */
@@ -37,11 +40,13 @@ type Props = {
 type Picked = { file: File; url: string };
 
 /** Starting a circle (docs/specs/onboarding.md, ONB-7 to ONB-12): the steps' state, the share, and making the circle. */
-export function StartCircleClient({ mine, me, now, invites, share, onCreate, onBackToLetter, leaveLabel, onDone }: Props) {
+export function StartCircleClient({ mine, me, now, invites, share, signInFirst, onCreate, onBackToLetter, leaveLabel, onDone }: Props) {
   const [draft, dispatch] = useReducer(startReducer<Picked>, mine, (m) => startDraft<Picked>(m.map((g) => g.colorId)));
   const [id] = useState(() => `mine-${crypto.randomUUID()}`);
   const [created] = useState(() => now());
   const sharing = useRef(false);
+  const [circleId, setCircleId] = useState(id);
+  const [note, setNote] = useState<string>();
   const year = new Date(created).getFullYear();
 
   // Picked photos are shown from object URLs, revoked when they're replaced or the flow closes.
@@ -65,19 +70,32 @@ export function StartCircleClient({ mine, me, now, invites, share, onCreate, onB
 
   const shareInvite = async () => {
     if (sharing.current) return;
+    if (signInFirst?.()) {
+      setNote("Sign in first, so your friends know it’s you. Then tap Share invite again.");
+      return;
+    }
     sharing.current = true;
+    setNote(undefined);
     try {
       const name = cleanName(draft.name);
-      const { link } = await invites.create({ id, name, colorId: draft.colorId, from: me });
-      const how = await share.share({ url: link, text: inviteMessage(name) });
-      if (how === "cancelled") return;
+      const made = await invites.create({ id, name, colorId: draft.colorId, logo: draft.logo, from: me });
+      const finalId = made.circleId ?? id;
+      const how = await share.share({ url: made.link, text: inviteMessage(name) });
+      if (how === "cancelled") {
+        // A slow connection can use up the tap the share sheet needs; the link is ready now, so the next tap works.
+        if (made.circleId) setNote("Your link is ready. Tap Share invite to send it.");
+        return;
+      }
+      setCircleId(finalId);
       onCreate({
-        circle: { id, name, colorId: draft.colorId, createdAt: created },
+        circle: { id: finalId, name, colorId: draft.colorId, createdAt: created },
         logo: new Blob([circleLogoSvg(draft.logo, name, color, year)], { type: "image/svg+xml" }),
         now: draft.now?.file,
         then: draft.then?.file,
       });
       dispatch({ type: "shared", how });
+    } catch {
+      setNote("That didn’t go through. Check your connection and try again.");
     } finally {
       sharing.current = false;
     }
@@ -115,7 +133,8 @@ export function StartCircleClient({ mine, me, now, invites, share, onCreate, onB
       onNext={() => dispatch({ type: "next" })}
       onBack={() => (draft.step === 1 ? onBackToLetter() : dispatch({ type: "back" }))}
       onShare={() => void shareInvite()}
-      onDone={() => onDone(id)}
+      note={note}
+      onDone={() => onDone(circleId)}
     />
   );
 }

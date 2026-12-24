@@ -81,7 +81,7 @@ describe("listing groups (BE-16)", () => {
     const older = await createGroup(db, "alice", "Sorority");
     const newer = await createGroup(db, "bea", "Study abroad");
     await addMember(db, newer.id, "alice");
-    expect(await listGroups(db, "alice")).toEqual([
+    expect(await listGroups(db, "alice")).toMatchObject([
       { id: newer.id, name: "Study abroad", role: "member" },
       { id: older.id, name: "Sorority", role: "owner" },
     ]);

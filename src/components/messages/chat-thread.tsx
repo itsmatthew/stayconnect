@@ -17,6 +17,8 @@ type ChatThreadProps = {
   panes: readonly [ThreadPane, ThreadPane];
   messages: readonly ThreadMessage[];
   delivered: boolean;
+  /** Said under my last message while it hasn't got there. */
+  unsent?: string;
   onBack: () => void;
   onSendText: (text: string) => void;
   /** Groups only: the header logo and name open the group's profile (docs/specs/group-profile.md, GP-1). */
@@ -42,7 +44,10 @@ const theirBubble: CSSProperties = { padding: `${s(9)} ${s(13)}`, borderRadius: 
 const myBubble: CSSProperties = { padding: `${s(9)} ${s(13)}`, borderRadius: `${s(18)} ${s(18)} ${s(5)} ${s(18)}`, background: "#C8432B", color: "#FFF6DA", fontSize: s(15), lineHeight: 1.25 };
 
 /** One chat (docs/specs/messages.md, MSG-3): the two-photo header, bubbles, composer. */
-export function ChatThread({ party, panes, messages, delivered, onBack, onSendText, onOpenProfile, onPickHeader }: ChatThreadProps) {
+/** The server takes no more than this (docs/specs/group-chat-backend.md, CHAT-2). */
+const MESSAGE_MAX = 2000;
+
+export function ChatThread({ party, panes, messages, delivered, unsent, onBack, onSendText, onOpenProfile, onPickHeader }: ChatThreadProps) {
   const [draft, setDraft] = useState("");
   const group = party.kind === "group";
 
@@ -112,6 +117,11 @@ export function ChatThread({ party, panes, messages, delivered, onBack, onSendTe
             ),
           )}
           {delivered && <div style={{ alignSelf: "flex-end", fontSize: s(11), fontWeight: 700, color: "#3F4664", paddingRight: s(4) }}>Delivered</div>}
+          {unsent && (
+            <div role="status" style={{ alignSelf: "flex-end", fontSize: s(11), fontWeight: 700, color: "#3F4664", paddingRight: s(4) }}>
+              {unsent}
+            </div>
+          )}
         </div>
 
         <form
@@ -135,6 +145,7 @@ export function ChatThread({ party, panes, messages, delivered, onBack, onSendTe
             aria-label={`Message ${party.name}`}
             placeholder={`message ${party.name}`}
             value={draft}
+            maxLength={MESSAGE_MAX}
             onChange={(e) => setDraft(e.target.value)}
             style={{ flex: 1, minWidth: 0, height: s(44), boxSizing: "border-box", padding: `0 ${s(16)}`, borderRadius: s(22), border: `${s(2)} solid ${NAVY}`, background: "#FFFBF0", outline: 0, font: "inherit", fontFamily: FRAUNCES, fontStyle: "italic", fontSize: s(15), color: NAVY }}
           />

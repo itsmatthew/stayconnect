@@ -1,8 +1,25 @@
 import { z } from "zod";
+import { LOGO_STYLES } from "../groups";
 import { MAX_EXPIRES_IN_DAYS, MAX_USES_PER_INVITE } from "../invites";
+import { MAX_MESSAGE_CHARACTERS } from "../messages";
 
 /** BE-15: 1 to 80 characters after trimming. Extra fields are dropped. */
-export const createGroupBody = z.object({ name: z.string().trim().min(1).max(80) });
+const groupName = z.string().trim().min(1).max(80);
+/** BE-17: a color's id and a logo style, both optional. */
+const look = { colorId: z.string().regex(/^[a-z]{1,20}$/).optional(), logo: z.enum(LOGO_STYLES).optional() };
+export const createGroupBody = z.object({ name: groupName, ...look });
+
+/** BE-18. At least one field. */
+export const updateGroupBody = z.object({ name: groupName.optional(), ...look }).refine((b) => Object.values(b).some((v) => v !== undefined));
+
+/** PRF-3: 1 to 50 characters after trimming, counted like the database check. */
+export const updateMeBody = z.object({ displayName: z.string().trim().min(1).refine((s) => [...s].length <= 50) });
+
+/** CHAT-2, CHAT-3. The id is made on the sender's device. */
+export const sendMessageBody = z.object({
+  id: z.guid(),
+  text: z.string().trim().min(1).refine((s) => [...s].length <= MAX_MESSAGE_CHARACTERS),
+});
 
 /** BE-15. Length is counted in characters, like the database check, so an emoji counts as one (not two UTF-16 units). */
 export const sendMemoryBody = z.object({
