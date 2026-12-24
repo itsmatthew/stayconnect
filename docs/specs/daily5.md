@@ -1,6 +1,6 @@
 # Daily 5
 
-Five old photos a day, resurfaced from the user's own photos and the family's, each one a nudge to send a memory to a circle or a friend.
+Five old photos a day, resurfaced from the user's own photos and the family's, each one a nudge to send a memory to a circle or a friend. More sources (Snapchat Memories, Google Photos, Facebook / Instagram, the family computer from your phone) are planned in `docs/specs/photo-sources.md` (ADR 0003).
 Built from the designer's Daily 5 and Daily 5 send references (phone, 390×844). There is no database yet: photos stay in this browser.
 Tests: `tests/daily5/`, `tests/app/`.
 
