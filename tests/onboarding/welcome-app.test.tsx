@@ -57,10 +57,20 @@ describe("the welcome letter arrives (ONB-1)", () => {
 });
 
 describe("start here (ONB-2) and on your tree (ONB-3)", () => {
-  it("Home points to your circle, and your circle points to the mailbox", async () => {
+  it("Home has a letter card that opens the envelope right there", async () => {
     renderApp();
-    expect(await screen.findByText("Start here")).toBeTruthy();
-    expect(screen.getByText(/to see your tree/)).toBeTruthy();
+    expect(await screen.findByText("A letter is waiting for you")).toBeTruthy();
+    expect(screen.getByText("From Harrison & Jackson: what Now & Then is, and how to start.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open your letter" }));
+    fireEvent.click(within(letterDialog()).getByRole("button", { name: "Open the welcome letter" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close the letter" }));
+    expect(screen.queryByText("A letter is waiting for you")).toBeNull();
+    expect(screen.getByRole("button", { name: "Start a circle" })).toBeTruthy();
+  });
+
+  it("your circle points to the mailbox", async () => {
+    renderApp();
+    await screen.findByText("A letter is waiting for you");
     toCircle();
     expect(within(phone()).getByText("You’ve got mail")).toBeTruthy();
     expect(within(phone()).getByText("Tap your mailbox to open it.")).toBeTruthy();

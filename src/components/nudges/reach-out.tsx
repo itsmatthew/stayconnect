@@ -4,33 +4,27 @@ import { MemoryArt } from "../home/memory-art";
 import { FRAUNCES, KARLA, NAVY, s } from "../home/units";
 import { CARD, CloseX, DOTTED, Face, FAINT, MainButton, NudgeCard, RED, SCREEN, useEscape } from "./parts";
 
-export type ReachKind = "memory" | "throwback" | "plans";
-export type ReachRowView = { id: string; name: string; look: FriendLook; line: string; action: string; kind: ReachKind; done: boolean };
+export type ReachRowView = { id: string; name: string; look: FriendLook; done: boolean };
 
-/** "Reach out today" (docs/specs/nudges.md, NUDGE-9), from UxReachOut.dc.html's first screen. */
-export function ReachOutSheet({ rows, onAction, onClose }: { rows: readonly ReachRowView[]; onAction: (id: string) => void; onClose: () => void }) {
+/** "Reach out today" (docs/specs/nudges.md, NUDGE-9), from UxReachOut.dc.html's first screen: one theme, its `line` and `action` on every row. */
+export function ReachOutSheet({ line, action, rows, onAction, onClose }: { line: string; action: string; rows: readonly ReachRowView[]; onAction: (id: string) => void; onClose: () => void }) {
   return (
     <NudgeCard title="Reach out today" onClose={onClose} dim={0.35}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
         <h2 style={{ margin: 0, fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(22) }}>Reach out today</h2>
         <CloseX onClick={onClose} />
       </div>
-      <p style={{ margin: `${s(2)} 0 ${s(8)}`, fontSize: s(13.5), color: "#6A604C" }}>
-        {rows.length === 3 ? "Three people" : rows.length === 2 ? "Two people" : "Someone"} you haven’t caught up with in a while. They’ll be gladder than you think.
-      </p>
+      <p style={{ margin: `${s(2)} 0 ${s(8)}`, fontSize: s(13.5), color: "#6A604C" }}>{line}</p>
       <ul style={{ listStyle: "none", margin: 0, padding: `0 0 ${s(2)}` }}>
         {rows.map((r, i) => (
           <li key={r.id} style={{ display: "flex", alignItems: "center", gap: s(12), padding: `${s(11)} 0`, borderTop: i ? `${s(1.5)} dotted ${DOTTED}` : 0 }}>
             <Face look={r.look} size={46} gap={CARD} glow={r.done} />
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: "block", fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(17) }}>{r.name}</span>
-              <span style={{ display: "block", fontSize: s(12), fontWeight: 700, color: FAINT }}>{r.line}</span>
-            </span>
+            <span style={{ flex: 1, minWidth: 0, fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(17) }}>{r.name}</span>
             {r.done ? (
               <span style={{ flex: "none", fontSize: s(12), fontWeight: 800, color: "#4F7A36" }}>Sent</span>
             ) : (
-              <button type="button" aria-label={`${r.action} with ${r.name}`} onClick={() => onAction(r.id)} style={{ flex: "none", minHeight: 44, padding: 0, border: 0, background: "none", display: "flex", alignItems: "center", cursor: "pointer" }}>
-                <span style={{ padding: `${s(7)} ${s(11)}`, borderRadius: s(14), background: i === 0 ? RED : "#F3E7C6", color: i === 0 ? "#FFF6DA" : NAVY, fontSize: s(12), fontWeight: 800 }}>{r.action}</span>
+              <button type="button" aria-label={`${action} with ${r.name}`} onClick={() => onAction(r.id)} style={{ flex: "none", minHeight: 44, padding: 0, border: 0, background: "none", display: "flex", alignItems: "center", cursor: "pointer" }}>
+                <span style={{ padding: `${s(7)} ${s(11)}`, borderRadius: s(14), background: i === 0 ? RED : "#F3E7C6", color: i === 0 ? "#FFF6DA" : NAVY, fontSize: s(12), fontWeight: 800 }}>{action}</span>
               </button>
             )}
           </li>
@@ -43,7 +37,10 @@ export function ReachOutSheet({ rows, onAction, onClose }: { rows: readonly Reac
 export type ShareTile = { id: string; src?: string; art?: ArtKind; from: string };
 
 type ShareProps = {
-  kind: ReachKind;
+  /** The theme's kicker, "Share an old memory". */
+  kicker: string;
+  /** Pick a photo to send, or only words. */
+  photos: boolean;
   name: string;
   look: FriendLook;
   tiles: readonly ShareTile[];
@@ -52,7 +49,10 @@ type ShareProps = {
   /** The photo picked from your camera roll, once read. */
   picked?: { src: string };
   onPickFile: (f: File) => void;
-  starters: readonly string[];
+  /** `base`: the usual words, as a key; `text`: what shows, your own words for this friend where you changed them. */
+  starters: readonly { base: string; text: string }[];
+  /** A starter was tapped: its words replace the note. */
+  onStarter: (s: { base: string; text: string }) => void;
   note: string;
   onNote: (text: string) => void;
   canSend: boolean;
@@ -60,16 +60,15 @@ type ShareProps = {
   onBack: () => void;
 };
 
-const KICKERS: Record<ReachKind, string> = { memory: "Share a memory", throwback: "Send a throwback", plans: "Make plans" };
 /** The camera-roll tile's id. */
 export const PICKED = "picked";
 
-/** Share a memory / Send a throwback / Make plans (NUDGE-10, NUDGE-12), from UxReachOut.dc.html's second screen. */
+/** Share an old memory, or words for the other themes (NUDGE-10, NUDGE-12), from UxReachOut.dc.html's second screen. */
 export function ReachOutShare(p: ShareProps) {
   const titleId = useId();
   const noteId = useId();
   useEscape(p.onBack);
-  const photos = p.kind !== "plans";
+  const photos = p.photos;
   return (
     <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="fixed inset-0 z-40 overflow-y-auto [--s:min(calc(100vw/390),1.1px)]" style={{ background: SCREEN, fontFamily: KARLA, color: NAVY } as CSSProperties}>
       <div style={{ width: s(390), maxWidth: "100%", margin: "0 auto", boxSizing: "border-box", padding: `${s(46)} ${s(20)} ${s(40)}`, display: "flex", flexDirection: "column" }}>
@@ -81,7 +80,7 @@ export function ReachOutShare(p: ShareProps) {
         <div style={{ display: "flex", alignItems: "center", gap: s(12) }}>
           <Face look={p.look} size={52} />
           <h1 id={titleId} style={{ margin: 0 }}>
-            <span style={{ display: "block", fontSize: s(10.5), fontWeight: 800, letterSpacing: ".14em", textTransform: "uppercase", color: "#B43A2A" }}>{KICKERS[p.kind]}</span>
+            <span style={{ display: "block", fontSize: s(10.5), fontWeight: 800, letterSpacing: ".14em", textTransform: "uppercase", color: "#B43A2A" }}>{p.kicker}</span>
             <span style={{ display: "block", fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(22) }}>with {p.name}</span>
           </h1>
         </div>
@@ -138,8 +137,8 @@ export function ReachOutShare(p: ShareProps) {
           <div style={{ fontSize: s(10.5), fontWeight: 800, letterSpacing: ".14em", marginBottom: s(8) }}>NEED A START?</div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: s(7) }}>
             {p.starters.map((t) => (
-              <button key={t} type="button" onClick={() => p.onNote(p.note.trim() ? `${p.note.trim()} ${t}` : t)} style={{ minHeight: 44, padding: 0, border: 0, background: "none", display: "flex", alignItems: "center", cursor: "pointer" }}>
-                <span style={{ padding: `${s(7)} ${s(12)}`, borderRadius: 999, background: CARD, border: `${s(2)} solid #DCCB9A`, fontSize: s(13.5), fontWeight: 600, color: NAVY }}>{t}</span>
+              <button key={t.base} type="button" aria-label={t.text.trim()} onClick={() => p.onStarter(t)} style={{ minHeight: 44, padding: 0, border: 0, background: "none", display: "flex", alignItems: "center", cursor: "pointer" }}>
+                <span style={{ padding: `${s(7)} ${s(12)}`, borderRadius: 999, background: CARD, border: `${s(2)} solid #DCCB9A`, fontSize: s(13.5), fontWeight: 600, color: NAVY }}>{t.text.trim().replace(/:$/, ": …")}</span>
               </button>
             ))}
           </div>
@@ -150,7 +149,7 @@ export function ReachOutShare(p: ShareProps) {
             id={noteId}
             value={p.note}
             maxLength={200}
-            placeholder="say something with it…"
+            placeholder={photos ? "say something with it…" : "say something…"}
             onChange={(e) => p.onNote(e.target.value)}
             style={{ display: "block", width: "100%", minHeight: s(84), marginTop: s(14), boxSizing: "border-box", padding: `${s(13)} ${s(15)}`, borderRadius: s(18), background: CARD, border: `${s(2)} solid ${NAVY}`, fontFamily: KARLA, fontSize: s(15), lineHeight: 1.35, color: NAVY, resize: "none" }}
           />

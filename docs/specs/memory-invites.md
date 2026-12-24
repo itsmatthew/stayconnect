@@ -40,7 +40,7 @@ A group always has 3 or more people. A single person is never a group.
 ## New-user home
 
 - Replaces today's empty sapling (`docs/specs/home.md`, HOME-12): home shows who brought the new user in, "[Name] sent you a memory — start a circle with them?"
-- The empty-state buttons become "Plant a tree" and "Send a memory to a friend" (today it's a single "Go to Daily 5").
+- The empty-state buttons become "Plant a tree" and "Send a memory to a friend" (today they're "Start a circle" and "or send someone a memory").
 
 ## Safety
 

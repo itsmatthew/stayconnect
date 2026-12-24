@@ -25,7 +25,7 @@ function CardAction({ label, word, bg, color = NAVY, onClick, children }: { labe
   );
 }
 
-export function Polaroid({ card, index, onSend, onMailbox, onGift }: { card: Daily5Card; index: number; onSend: () => void; /** Drop it in someone's mailbox (MAIL-1). */ onMailbox?: () => void; /** Send it as a gift (GIFT-17). */ onGift?: () => void }) {
+export function Polaroid({ card, index, onSend, onPlan, onMailbox, onGift }: { card: Daily5Card; index: number; onSend: () => void; /** Your plan for this photo (PLAN-5). */ onPlan?: () => void; /** Drop it in someone's mailbox (MAIL-1). */ onMailbox?: () => void; /** Send it as a gift (GIFT-17). */ onGift?: () => void }) {
   const tilt = TILTS[index % TILTS.length];
   return (
     <article
@@ -53,6 +53,11 @@ export function Polaroid({ card, index, onSend, onMailbox, onGift }: { card: Dai
           }}
         />
       </div>
+      {card.plan && onPlan && (
+        <button type="button" onClick={onPlan} style={{ display: "block", width: "100%", minHeight: 44, marginTop: s(10), padding: `${s(8)} ${s(12)}`, borderRadius: s(14), border: `${s(2)} dashed ${NAVY}`, background: "#FFF1C9", fontFamily: "inherit", fontSize: s(13.5), fontWeight: 800, color: NAVY, textAlign: "left", cursor: "pointer" }}>
+          {card.plan.label}
+        </button>
+      )}
       <div data-tour={index === 0 ? "d5-send" : undefined} style={{ height: s(76), display: "flex", alignItems: "center", justifyContent: "space-between", padding: `0 ${s(2)} ${s(4)} ${s(6)}` }}>
         <span style={{ fontFamily: CAVEAT, fontWeight: 700, fontSize: s(27), color: NAVY, transform: "rotate(-2deg)" }}>{card.dateLabel}</span>
         <span style={{ display: "flex", alignItems: "flex-start", gap: s(10), paddingTop: s(4) }}>

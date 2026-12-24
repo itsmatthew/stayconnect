@@ -5,6 +5,8 @@ export type ProfileQuestionView = { id: string; text: string; color: string; ans
 
 export type ProfileHeaderProps = {
   name: string;
+  /** "Grew up in Gainesville and Atlanta", when you said (docs/specs/onboarding.md, ONB-26). */
+  grewUp?: string;
   /** Photo URLs, you now and you as a kid (ME-5). */
   now?: string;
   then?: string;
@@ -97,7 +99,7 @@ export function InlineText({ value, placeholder, label, max, onSave, style, chil
 }
 
 /** Me's profile (docs/specs/me.md, ME-5 to ME-7): you now and then with your name between, a line about you, five questions. */
-export function ProfileHeader({ name, now, then, onPick, bio, bioMax, onBio, questions, answerMax, onAnswer }: ProfileHeaderProps) {
+export function ProfileHeader({ name, grewUp, now, then, onPick, bio, bioMax, onBio, questions, answerMax, onAnswer }: ProfileHeaderProps) {
   return (
     <>
       <div data-tour="me-photos" style={{ position: "relative", margin: `${s(20)} ${s(22)} 0`, display: "flex", alignItems: "center", gap: s(14) }}>
@@ -109,6 +111,7 @@ export function ProfileHeader({ name, now, then, onPick, bio, bioMax, onBio, que
         <div style={{ flex: 1, minWidth: 0, textAlign: "center", fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(23), letterSpacing: s(-0.5), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
         <ProfileOrnament src={then} size={80} ring="#2F8FE0" label="then" alt={`${name} as a kid`} pickLabel={then ? "Change your photo as a kid" : "Add a photo of you as a kid"} onPickFile={(f) => onPick("then", f)} />
       </div>
+      {grewUp && <p style={{ margin: `${s(8)} ${s(22)} 0`, textAlign: "center", fontFamily: FRAUNCES, fontStyle: "italic", fontSize: s(14), color: "#6A604C" }}>{grewUp}</p>}
 
       <div data-tour="me-bio" style={{ margin: `${s(14)} ${s(18)} 0`, display: "flex", flexDirection: "column", gap: s(8), fontFamily: KARLA }}>
         <InlineText value={bio} placeholder="Write a line about you" label="A line about you" max={bioMax} onSave={onBio} style={{ fontFamily: FRAUNCES, fontWeight: 600, fontSize: s(17), letterSpacing: s(-0.2) }} />

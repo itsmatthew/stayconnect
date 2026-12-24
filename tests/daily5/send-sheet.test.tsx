@@ -80,3 +80,12 @@ describe("send sheet (D5-11)", () => {
     expect(onSend).toHaveBeenCalledWith(`friend:${friends[0].id}`, "remember this?");
   });
 });
+
+describe("the reassurance line on the sheet (D5-15)", () => {
+  it("shows the line it's given, and nothing when it isn't", () => {
+    const { rerender } = render(<SendSheet photo={{ src: "blob:photo", alt: "p" }} recipients={recipients} reassurance="They’ll be glad you thought of them." onSend={() => {}} onCancel={() => {}} />);
+    expect(within(screen.getByRole("dialog")).getByText("They’ll be glad you thought of them.")).toBeTruthy();
+    rerender(<SendSheet photo={{ src: "blob:photo", alt: "p" }} recipients={recipients} onSend={() => {}} onCancel={() => {}} />);
+    expect(within(screen.getByRole("dialog")).queryByText("They’ll be glad you thought of them.")).toBeNull();
+  });
+});
