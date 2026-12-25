@@ -3,7 +3,7 @@ import "../home/home.css";
 import { CREAM, FRAUNCES, NAVY, PAPER, s } from "../home/units";
 
 /** A bottom sheet over a dimmed backdrop: a handle, a title and a close button above `children`. Backdrop and close cancel. */
-export function Sheet({ title, onCancel, children }: { title: string; onCancel: () => void; children: ReactNode }) {
+export function Sheet({ title, heading, onCancel, children }: { title: string; /** Shown in place of the title, which then only names the sheet. */ heading?: ReactNode; onCancel: () => void; children: ReactNode }) {
   const titleId = useId();
   return (
     // 390 design px wide, scaled to the phone's width but never larger than on a big phone.
@@ -12,7 +12,7 @@ export function Sheet({ title, onCancel, children }: { title: string; onCancel: 
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        {...(heading ? { "aria-label": title } : { "aria-labelledby": titleId })}
         className="hm-anim"
         style={{
           position: "absolute",
@@ -36,9 +36,11 @@ export function Sheet({ title, onCancel, children }: { title: string; onCancel: 
       >
         <div aria-hidden="true" style={{ alignSelf: "center", width: s(44), height: s(5), borderRadius: s(3), background: "#C9B98C" }} />
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: s(12) }}>
-          <h2 id={titleId} style={{ margin: 0, fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(21), letterSpacing: s(-0.3) }}>
-            {title}
-          </h2>
+          {heading ?? (
+            <h2 id={titleId} style={{ margin: 0, fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(21), letterSpacing: s(-0.3) }}>
+              {title}
+            </h2>
+          )}
           <button
             type="button"
             aria-label="Close"

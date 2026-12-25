@@ -1,6 +1,7 @@
-import { SharedError, type CirclesApi, type SharedCircle, type SharedMessage, type SharedPhoto, type SharedProblem } from "./shared-circles";
+import { SharedError, type CirclesApi, type SharedCircle, type SharedImage, type SharedNews, type SharedProblem } from "./shared-circles";
 
 const PROBLEMS: Record<number, SharedProblem> = { 400: "refused", 403: "refused", 404: "gone", 409: "full", 413: "refused", 415: "refused", 429: "slow-down" };
+const IMAGES: Record<SharedImage["kind"], string> = { photo: "memories", reaction: "reactions", classic: "classics" };
 /** Friends trickle in over days, and a circle holds 30. */
 const INVITE = { expiresInDays: 14, maxUses: 30 };
 
@@ -31,7 +32,7 @@ export function httpCircles(fetcher: typeof fetch = (...a) => fetch(...a)): Circ
   const circle = (id: string) => `/groups/${encodeURIComponent(id)}`;
   return {
     circles: async () => (await call<{ groups: SharedCircle[] }>("GET", "/groups")).groups,
-    messages: () => call<{ messages: SharedMessage[]; photos: SharedPhoto[] }>("GET", "/messages"),
+    messages: () => call<SharedNews>("GET", "/messages"),
     setName: async (displayName) => void (await call("PATCH", "/me", { displayName })),
     create: (look) => call<{ id: string }>("POST", "/groups", look),
     update: async (id, change) => void (await call("PATCH", circle(id), change)),
@@ -51,6 +52,25 @@ export function httpCircles(fetcher: typeof fetch = (...a) => fetch(...a)): Circ
       form.set("photo", p.image, "photo.jpg");
       await call("POST", `${circle(id)}/photos`, form);
     },
-    image: async (id) => whole((await request("GET", `/memories/${encodeURIComponent(id)}/photo`)).blob()),
+    image: async ({ kind, id }) => whole((await request("GET", `/${IMAGES[kind]}/${encodeURIComponent(id)}/photo`)).blob()),
+    react: async (id, on, using) => {
+      const form = new FormData();
+      form.set("on", on.kind);
+      form.set("targetId", on.id);
+      if ("classicId" in using) form.set("classicId", using.classicId);
+      else {
+        form.set("caught", using.caught ? "yes" : "no");
+        form.set("photo", using.image, "photo.jpg");
+      }
+      await call("POST", `${circle(id)}/reactions`, form);
+    },
+    // These answer with nothing at all.
+    takeBack: async (id) => void (await request("DELETE", `/reactions/${encodeURIComponent(id)}`)),
+    addClassic: async (id, image) => {
+      const form = new FormData();
+      form.set("photo", image, "photo.jpg");
+      await call("POST", `${circle(id)}/classics`, form);
+    },
+    removeClassic: async (id) => void (await request("DELETE", `/classics/${encodeURIComponent(id)}`)),
   };
 }

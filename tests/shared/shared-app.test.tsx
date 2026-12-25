@@ -8,8 +8,9 @@ import { openArchiveStore } from "@/app/intro/archive/archive-store";
 import { openPhotoStore } from "@/app/intro/daily5/photo-store";
 import type { Share } from "@/app/intro/mail/mail";
 import { openOrnamentStore } from "@/app/intro/ornaments/ornament-store";
-import { SharedError, type CirclesApi, type SharedCircle, type SharedMessage, type SharedPhoto, type SharedService } from "@/app/intro/shared/shared-circles";
+import type { SharedService } from "@/app/intro/shared/shared-circles";
 import { photoWait, useSharedCircles } from "@/app/intro/shared/use-shared-circles";
+import { fakeServer, TOKEN } from "./fake-server";
 import { initialChatState } from "@/app/intro/messages/conversations";
 
 const CHAT = initialChatState([]);
@@ -21,63 +22,6 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
 });
 afterEach(cleanup);
-
-const TOKEN = "B".repeat(43);
-/** One server, seen by whoever `as(user)` is. */
-function fakeServer() {
-  const names: Record<string, string> = {};
-  const circles: { id: string; name: string; colorId: string; logo: SharedCircle["logo"]; members: string[] }[] = [];
-  const messages: Omit<SharedMessage, "mine">[] = [];
-  const photos: (Omit<SharedPhoto, "mine"> & { sealed: boolean; image: Blob })[] = [];
-  const state = { offline: false };
-  const as = (user: string): CirclesApi => {
-    const up = <T,>(v: () => T) => async () => {
-      if (state.offline) throw new SharedError("offline");
-      return v();
-    };
-    const mine = () => circles.filter((c) => c.members.includes(user));
-    return {
-      circles: up(() =>
-        mine().map((c) => ({
-          ...c,
-          role: c.members[0] === user ? ("owner" as const) : ("member" as const),
-          createdAt: "2026-11-01T12:00:00.000Z",
-          joinedAt: "2026-11-01T12:00:00.000Z",
-          members: c.members.map((id) => ({ id, displayName: names[id] ?? "Someone", you: id === user })),
-        })),
-      ),
-      messages: up(() => ({
-        messages: messages.filter((m) => mine().some((c) => c.id === m.groupId)).map((m) => ({ ...m, mine: m.senderId === user })),
-        photos: photos.filter((p) => mine().some((c) => c.id === p.groupId) && (p.senderId !== user || !p.sealed)).map((p) => ({ ...p, mine: p.senderId === user })),
-      })),
-      sendPhoto: (groupId, p) =>
-        up(() => void photos.push({ id: p.id, caption: p.caption, fileDated: p.fileDated, sealed: p.sealed, image: p.image, groupId, senderId: user, takenAt: new Date(p.takenAt).toISOString(), createdAt: new Date().toISOString() }))(),
-      image: (id) => up(() => photos.find((p) => p.id === id)!.image)(),
-      setName: (name) => up(() => void (names[user] = name))(),
-      create: (look) =>
-        up(() => {
-          circles.push({ id: `g${circles.length + 1}`, ...look, members: [user] });
-          return { id: `g${circles.length}` };
-        })(),
-      update: (id, change) => up(() => void Object.assign(circles.find((c) => c.id === id)!, change))(),
-      invite: () => up(() => TOKEN)(),
-      join: (token) =>
-        up(() => {
-          if (token !== TOKEN) throw new SharedError("gone");
-          const c = circles[0];
-          const joined = !c.members.includes(user);
-          if (joined) c.members.push(user);
-          return { circleId: c.id, name: c.name, joined };
-        })(),
-      send: (groupId, m) =>
-        up(() => {
-          photos.forEach((p) => p.groupId === groupId && p.senderId !== user && (p.sealed = false));
-          if (!messages.some((x) => x.id === m.id)) messages.push({ ...m, groupId, senderId: user, createdAt: new Date().toISOString() });
-        })(),
-    };
-  };
-  return { as, circles, messages, photos, names, state };
-}
 
 type Opts = { user: string; name: string; signedIn?: boolean; token?: string; share?: Share; clear?: () => void };
 function open(server: ReturnType<typeof fakeServer>, { user, name, signedIn = true, token, share, clear = () => {} }: Opts) {
@@ -264,7 +208,10 @@ describe("photos (SHARE-11, SHARE-12)", () => {
     started(server, "maya", "jo");
     open(server, { user: "maya", name: "Maya" });
     await openThread();
-    const pick = () => fireEvent.change(screen.getByLabelText("Send a photo"), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg", lastModified: Date.UTC(2020, 0, 5, 12) })] } });
+    const pick = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send a photo" }));
+      fireEvent.change(screen.getByLabelText("Camera roll"), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg", lastModified: Date.UTC(2020, 0, 5, 12) })] } });
+    };
     server.state.offline = true;
     pick();
     await screen.findByText("Your photo didn’t send. Tap the camera to try again.");

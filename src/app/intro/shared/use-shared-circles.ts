@@ -5,7 +5,7 @@ import type { CircleGroup, Friend } from "@/components/home/types";
 import { conversationId, type ChatAction, type ChatState } from "../messages/conversations";
 import type { PhotoStore } from "../daily5/photo-store";
 import type { SealedMemory } from "../messages/conversations";
-import { inviteLinkFor, problemOf, sharedChat, sharedGroup, sharedIdOf, sharedPeople, type CircleLook, type OutgoingPhoto, type SharedCircle, type SharedProblem, type SharedService } from "./shared-circles";
+import { inviteLinkFor, problemOf, sharedChat, sharedGroup, sharedImageOf, sharedPeople, type CircleLook, type OutgoingPhoto, type ReactionTarget, type ReactWith, type SharedCircle, type SharedClassic, type SharedProblem, type SharedReaction, type SharedService } from "./shared-circles";
 
 /** How often the app looks for news: while you're in Messages, and otherwise (SHARE-7). */
 export const POLL_MS = { messages: 4_000, elsewhere: 20_000 };
@@ -33,6 +33,13 @@ export type SharedCircles = {
   sendPhoto: (m: Omit<SealedMemory, "sentAt" | "shared"> & { at: number }) => void;
   /** A photo from the chat, seen by everyone at once. Rejects if it didn't go out (SHARE-12). */
   sendChatPhoto: (groupId: string, photo: Omit<OutgoingPhoto, "id" | "caption" | "sealed">) => Promise<void>;
+  /** On any message or photo in your circles, and each circle's classics (docs/specs/reactions.md). */
+  reactions: readonly SharedReaction[];
+  classics: readonly SharedClassic[];
+  react: (groupId: string, on: ReactionTarget, using: ReactWith) => Promise<void>;
+  takeBack: (reactionId: string) => Promise<void>;
+  addClassic: (groupId: string, image: Blob) => Promise<void>;
+  removeClassic: (classicId: string) => Promise<void>;
   /** The Daily 5 store, plus photos friends sent, for drawing chats. */
   photos: PhotoStore | null;
   rename: (groupId: string, name: string) => Promise<void>;
@@ -43,7 +50,9 @@ export type SharedCircles = {
 };
 
 type Deps = { store: PhotoStore | null; /** Something the person should know about a photo they sent. */ onNotice: (text: string) => void; name: string; inMessages: boolean; chat: ChatState; dispatch: (a: ChatAction) => void };
+type Extras = { by: string; reactions: SharedReaction[]; classics: SharedClassic[] };
 const NONE: SharedCircle[] = [];
+const NO_EXTRAS = { reactions: [], classics: [] };
 
 // TODO(re-evaluate when circles open beyond the friends test): asking every few seconds is simple but wasteful; push new messages instead.
 /** Shared circles and their chats, kept up to date while the app is open (docs/specs/shared-circles.md). Without a service it does nothing. */
@@ -53,6 +62,7 @@ export function useSharedCircles(service: SharedService | undefined, { store, on
   const status = service?.account.status;
   const userId = service?.account.status === "in" ? service.account.userId : null;
   const [held, setHeld] = useState<{ by: string; circles: SharedCircle[] } | null>(null);
+  const [extras, setExtras] = useState<Extras | null>(null);
   const [answered, setAnswered] = useState(false);
   // Once settled it stays settled: signing in partway through joining must not start the greetings over.
   if (status === "out" && !answered) setAnswered(true);
@@ -132,6 +142,8 @@ export function useSharedCircles(service: SharedService | undefined, { store, on
       // Signed out, or someone else signed in, while this was on its way.
       if (latest.current.userId !== userId) return;
       setHeld((h) => (h?.by === userId && JSON.stringify(h.circles) === JSON.stringify(list) ? h : { by: userId, circles: list }));
+      const more = { by: userId, reactions: news.reactions, classics: news.classics };
+      setExtras((x) => (JSON.stringify(x) === JSON.stringify(more) ? x : more));
       dispatch({ type: "sync", by: userId, circles: list.map((c) => conversationId("group", c.id)), messages: sharedChat(news.messages, news.photos) });
       for (const c of Object.values(latest.current.chat.conversations))
         if (c.shared) for (const m of c.messages) if (m.kind === "text" && (m.status === "sending" || m.status === "waiting")) void deliver(c.id, m);
@@ -182,18 +194,18 @@ export function useSharedCircles(service: SharedService | undefined, { store, on
   const photos = useMemo<PhotoStore | null>(() => {
     if (!store || !api) return store;
     const image = (photoId: string) => {
-      const id = sharedIdOf(photoId);
-      if (!id) return store.image(photoId);
-      const known = images.current.get(id);
+      const of = sharedImageOf(photoId);
+      if (!of) return store.image(photoId);
+      const known = images.current.get(photoId);
       if (known) return known;
       const loading = api
-        .image(id)
-        .catch(() => api.image(id))
+        .image(of)
+        .catch(() => api.image(of))
         .catch(() => {
-          images.current.delete(id);
+          images.current.delete(photoId);
           return undefined;
         });
-      images.current.set(id, loading);
+      images.current.set(photoId, loading);
       return loading;
     };
     return { ...store, image };
@@ -212,6 +224,12 @@ export function useSharedCircles(service: SharedService | undefined, { store, on
     const link = inviteLinkFor(origin, await api!.invite(groupId));
     links.current.set(key, link);
     return link;
+  };
+
+  /** Does it, then looks at once so it shows. */
+  const then = async (work: Promise<void>) => {
+    await work;
+    await refresh();
   };
 
   return {
@@ -233,6 +251,11 @@ export function useSharedCircles(service: SharedService | undefined, { store, on
       await api!.sendPhoto(id, { ...photo, id: crypto.randomUUID(), caption: "", sealed: false });
       await refresh();
     },
+    ...(extras && extras.by === userId ? { reactions: extras.reactions, classics: extras.classics } : NO_EXTRAS),
+    react: (id, on, using) => then(api!.react(id, on, using)),
+    takeBack: (id) => then(api!.takeBack(id)),
+    addClassic: (id, image) => then(api!.addClassic(id, image)),
+    removeClassic: (id) => then(api!.removeClassic(id)),
     photos,
     rename: async (id, to) => {
       await api!.update(id, { name: to });

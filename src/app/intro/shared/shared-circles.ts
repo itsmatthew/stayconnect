@@ -24,6 +24,15 @@ export type SharedMessage = { id: string; groupId: string; senderId: string; min
 export type SharedPhoto = { id: string; groupId: string; senderId: string; mine: boolean; caption: string; takenAt: string; fileDated: boolean; createdAt: string };
 export type OutgoingPhoto = { id: string; caption: string; takenAt: number; fileDated: boolean; /** Hidden from you until someone replies (MSG-4). */ sealed: boolean; image: Blob };
 
+/** A photo reaction, on a message or a photo (docs/specs/reactions.md). */
+export type SharedReaction = { id: string; targetId: string; userId: string; mine: boolean; classicId: string | null; caught: boolean };
+export type SharedClassic = { id: string; groupId: string };
+export type SharedNews = { messages: SharedMessage[]; photos: SharedPhoto[]; reactions: SharedReaction[]; classics: SharedClassic[] };
+export type ReactionTarget = { kind: "message" | "photo"; id: string };
+export type ReactWith = { classicId: string } | { image: Blob; caught: boolean };
+/** Everything the server keeps an image of. */
+export type SharedImage = { kind: "photo" | "reaction" | "classic"; id: string };
+
 export type CircleLook = { name: string; colorId: string; logo: LogoStyle };
 
 /** Why a call failed. `gone`: not there, or not yours to see. `alone`: nobody else is in the circle. `offline`: worth trying again. */
@@ -39,7 +48,7 @@ export const problemOf = (e: unknown): SharedProblem => (e instanceof SharedErro
 /** The server, as the app uses it. Every call rejects with a SharedError. */
 export interface CirclesApi {
   circles(): Promise<SharedCircle[]>;
-  messages(): Promise<{ messages: SharedMessage[]; photos: SharedPhoto[] }>;
+  messages(): Promise<SharedNews>;
   setName(name: string): Promise<void>;
   create(look: CircleLook): Promise<{ id: string }>;
   update(circleId: string, change: Partial<CircleLook>): Promise<void>;
@@ -50,7 +59,12 @@ export interface CirclesApi {
   send(circleId: string, message: { id: string; text: string }): Promise<void>;
   /** Safe to repeat with the same id (PHOTO-7). */
   sendPhoto(circleId: string, photo: OutgoingPhoto): Promise<void>;
-  image(photoId: string): Promise<Blob>;
+  image(of: SharedImage): Promise<Blob>;
+  /** Replaces your last one on the same message, so it's safe to repeat (RX-4). */
+  react(circleId: string, on: ReactionTarget, using: ReactWith): Promise<void>;
+  takeBack(reactionId: string): Promise<void>;
+  addClassic(circleId: string, image: Blob): Promise<void>;
+  removeClassic(classicId: string): Promise<void>;
 }
 
 /** Who's signed in. The app never sees how (SHARE-1). */
@@ -108,10 +122,14 @@ export const giftGroups = <G extends { id: string }>(groups: readonly G[], share
 /** Circles a photo really gets to: with accounts on, only those with someone else in them (SHARE-11). */
 export const photoGroups = <G extends { members: readonly string[] }>(groups: readonly G[], accounts: boolean): G[] => groups.filter((g) => !accounts || g.members.length > 0);
 
-/** A shared photo's id wherever the app keeps photo ids, so it's never mistaken for one on this device. */
-const SHARED = "shared:";
-export const sharedPhotoId = (id: string) => SHARED + id;
-export const sharedIdOf = (photoId: string) => (photoId.startsWith(SHARED) ? photoId.slice(SHARED.length) : undefined);
+/** A shared image's id wherever the app keeps photo ids, so it's never mistaken for one on this device. */
+const PREFIX = { photo: "shared:", reaction: "reaction:", classic: "classic:" } as const;
+export const sharedPhotoId = (id: string) => PREFIX.photo + id;
+export const classicPhotoId = (id: string) => PREFIX.classic + id;
+export const reactionPhotoId = (r: Pick<SharedReaction, "id" | "classicId">) => (r.classicId ? classicPhotoId(r.classicId) : PREFIX.reaction + r.id);
+export const sharedImageOf = (photoId: string): SharedImage | undefined => {
+  for (const kind of ["photo", "reaction", "classic"] as const) if (photoId.startsWith(PREFIX[kind])) return { kind, id: photoId.slice(PREFIX[kind].length) };
+};
 
 export const sharedChat = (messages: readonly SharedMessage[], photos: readonly SharedPhoto[] = []): { conversationId: string; message: ChatMessage }[] => {
   const base = (m: SharedMessage | SharedPhoto) => ({ id: m.id, from: m.mine ? ME : m.senderId, at: Date.parse(m.createdAt) });

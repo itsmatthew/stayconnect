@@ -5,7 +5,10 @@ export type ChatRow = { conversationId: string; party: Party; preview?: string; 
 
 export type ThreadSender = { name: string; look: FriendLook };
 
-type ThreadBase = { id: string; mine: boolean; /** Others' messages in groups: who said it, shown when the sender changes. */ sender?: ThreadSender };
+/** Someone's photo reaction (docs/specs/reactions.md). `caught`: taken that moment. */
+export type ThreadReaction = { id: string; who: string; mine: boolean; caught: boolean; src?: string };
+
+type ThreadBase = { id: string; mine: boolean; /** Everyone else has it, so it can be reacted to. */ reactable?: boolean; reactions?: readonly ThreadReaction[]; /** Others' messages in groups: who said it, shown when the sender changes. */ sender?: ThreadSender };
 export type ThreadMessage =
   | (ThreadBase & { kind: "text"; text: string })
   | (ThreadBase & { kind: "memory"; src?: string; /** Demo memories have no stored photo: they draw this. */ art?: ArtKind; dateLabel: string; note: string })

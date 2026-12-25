@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { NavLabel } from "@/components/home/main-nav";
 import { defaultData, type AppData } from "./app-data";
 import { ArchiveClient } from "./archive/archive-client";
@@ -12,6 +12,7 @@ import { localColorOverrideStore } from "./colors/local-color-overrides";
 import { useColorOverrides } from "./colors/use-color-overrides";
 import { Daily5Client } from "./daily5/daily5-client";
 import { detectFaces } from "./daily5/face-detector";
+import { browserCamera, type Camera } from "./camera/camera";
 import { openPhotoStore, type PhotoStore } from "./daily5/photo-store";
 import type { GiftEvents } from "./gifts/gift-events";
 import type { GiftStore } from "./gifts/gift-store";
@@ -46,6 +47,7 @@ import { useGroupNames } from "./group-names/use-group-names";
 import { HomeClient } from "./home-client";
 import { MeClient } from "./me/me-client";
 import { conversationId, ME } from "./messages/conversations";
+import { openFaceStore, type FaceStore } from "./messages/face-store";
 import { MessagesClient } from "./messages/messages-client";
 import { ORNAMENT_DB, openOrnamentStore, type OrnamentStore } from "./ornaments/ornament-store";
 import { FIRST, LAST, LOGO, canUndo, changedLine, ornamentKey, withOrnaments } from "./ornaments/ornaments";
@@ -146,6 +148,10 @@ type AppClientProps = {
   inviteLink?: InviteLink;
   /** Your answers to the onboarding questions (docs/specs/onboarding.md, ONB-23). TODO(server): a fake. */
   aboutStore?: (storageSuffix: string) => AboutStore;
+  /** The camera, for a photo right now and for reactions (docs/specs/reactions.md). */
+  camera?: Camera;
+  /** "Your faces", kept apart for each account (RX-13). */
+  openFaces?: (userId: string) => Promise<FaceStore>;
   /** Accounts and circles on the server (docs/specs/shared-circles.md). Without it, circles stay in this browser. */
   shared?: SharedService;
 };
@@ -162,8 +168,8 @@ export type TrackStoreWork = <T>(work: Promise<T>) => Promise<T>;
 /**
  * Opens a store once, closes it on unmount (or if it arrives after unmount). Work passed to `track` keeps it open
  * until that work settles, so a write started before unmount never hits a closed database.
- * TODO(re-evaluate when a fourth IndexedDB store is added, or the stores move to the database): the photo, Archive and
- * ornament stores are three databases, and `useOrnaments` repeats this open/track/close guard; consolidate them.
+ * TODO(re-evaluate when the stores move to the database): the photo, Archive, ornament and face stores are four databases,
+ * and `useOrnaments` repeats this open/track/close guard; consolidate them.
  */
 export type InviteLink = { read(): string | null; clear(): void };
 
@@ -243,6 +249,8 @@ export function AppClient({
   planStore = localPlans,
   inviteLink = addressInvite,
   aboutStore = localAbout,
+  camera = browserCamera,
+  openFaces = openFaceStore,
   shared,
 }: AppClientProps) {
   const [tab, setTab] = useState<NavLabel>(initialTab);
@@ -269,6 +277,8 @@ export function AppClient({
   /** Something to know about a photo that was sent, wherever you are now (SHARE-11). */
   const [notice, setNotice] = useState<string>();
   const live = useSharedCircles(shared, { store, onNotice: setNotice, name: myName, inMessages: tab === "Messages", chat, dispatch: chatDispatch });
+  const account = shared?.account.status === "in" ? shared.account.userId : "";
+  const myFaces = useCallback(() => openFaces(account), [openFaces, account]);
   const liveChat = (id: string) => id.startsWith("group:") && live.has(id.slice("group:".length));
   /** Text and photos for a shared circle go to the server too (SHARE-8, SHARE-11). */
   const dispatch = (a: ChatAction) => {
@@ -651,12 +661,31 @@ export function AppClient({
           members={live.people}
           photoTo={(id) =>
             liveChat(id)
-              ? async (file) => {
-                  const [image, taken] = await Promise.all([decode(file), readCapture(file)]);
-                  await live.sendChatPhoto(id.slice("group:".length), { image, takenAt: taken ?? file.lastModified, fileDated: taken === undefined });
+              ? {
+                  camera,
+                  file: async (file) => {
+                    const [image, taken] = await Promise.all([decode(file), readCapture(file)]);
+                    await live.sendChatPhoto(id.slice("group:".length), { image, takenAt: taken ?? file.lastModified, fileDated: taken === undefined });
+                  },
+                  now: (image) => live.sendChatPhoto(id.slice("group:".length), { image, takenAt: now(), fileDated: false }),
                 }
               : undefined
           }
+          reactionsIn={(id) => {
+            if (!liveChat(id)) return undefined;
+            const groupId = id.slice("group:".length);
+            return {
+              all: live.reactions,
+              classics: live.classics.filter((c) => c.groupId === groupId).map((c) => c.id),
+              camera,
+              faces: myFaces,
+              prepare: async (file, max) => crop(await decode(file), undefined, max),
+              react: (on, using) => live.react(groupId, on, using),
+              takeBack: live.takeBack,
+              addClassic: (image) => live.addClassic(groupId, image),
+              removeClassic: live.removeClassic,
+            };
+          }}
           replies={data.replies}
           initialOpenId={openThread}
           nav={nav}

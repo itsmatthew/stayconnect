@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { httpCircles } from "@/app/intro/shared/http-circles";
-import { giftGroups, isInviteToken, photoGroups, problemOf, sharedChat, sharedGroup, sharedIdOf, sharedPhotoId, sharedPeople, type SharedCircle } from "@/app/intro/shared/shared-circles";
+import { giftGroups, isInviteToken, photoGroups, problemOf, sharedChat, sharedGroup, sharedImageOf, sharedPhotoId, sharedPeople, type SharedCircle } from "@/app/intro/shared/shared-circles";
 import { encodeInvite, readInvite } from "@/app/intro/onboarding/invite";
 
 const answering = (status: number, body: unknown = {}) => vi.fn<typeof fetch>(async () => Response.json(body, { status }));
@@ -44,6 +44,24 @@ describe("the real circles service", () => {
     expect((form.get("photo") as File).size).toBe(1);
     expect(await httpCircles(answering(409, { error: "no_recipients" })).circles().catch(problemOf)).toBe("alone");
     expect(await httpCircles(answering(409, { error: "group_full" })).circles().catch(problemOf)).toBe("full");
+  });
+
+  it("RX-11, RX-14: sends a face or a classic as a form, and fetches each kind of image from its own place", async () => {
+    const f = vi.fn(async () => new Response(null, { status: 204 }));
+    const sent = answering(201, { id: "r1" });
+    const image = new Blob(["x"], { type: "image/jpeg" });
+    await httpCircles(sent).react("g1", { kind: "photo", id: "p1" }, { image, caught: true });
+    await httpCircles(sent).react("g1", { kind: "message", id: "m1" }, { classicId: "c1" });
+    const forms = sent.mock.calls.map(([url, init]) => [url, Object.fromEntries([...(init!.body as FormData)].filter(([k]) => k !== "photo"))]);
+    expect(forms).toEqual([
+      ["/api/groups/g1/reactions", { on: "photo", targetId: "p1", caught: "yes" }],
+      ["/api/groups/g1/reactions", { on: "message", targetId: "m1", classicId: "c1" }],
+    ]);
+    const api = httpCircles(f as unknown as typeof fetch);
+    await api.takeBack("r1");
+    await api.removeClassic("c1");
+    for (const kind of ["photo", "reaction", "classic"] as const) await api.image({ kind, id: "x" });
+    expect((f.mock.calls as unknown as [string][]).map(([url]) => url)).toEqual(["/api/reactions/r1", "/api/classics/c1", "/api/memories/x/photo", "/api/reactions/x/photo", "/api/classics/x/photo"]);
   });
 
   it("no connection, or an answer that isn't JSON, is offline", async () => {
@@ -90,8 +108,8 @@ describe("shared circles as the app draws them (SHARE-3)", () => {
     const [{ conversationId, message }] = sharedChat([], [photo]);
     expect(conversationId).toBe("group:g1");
     expect(message).toEqual({ id: "p1", kind: "memory", from: "maya", at: Date.parse(photo.createdAt), photoId: sharedPhotoId("p1"), takenAt: Date.parse(photo.takenAt), note: "the lake", fileDated: true });
-    expect(sharedIdOf(sharedPhotoId("p1"))).toBe("p1");
-    expect(sharedIdOf("p1")).toBeUndefined();
+    expect(sharedImageOf(sharedPhotoId("p1"))).toEqual({ kind: "photo", id: "p1" });
+    expect(sharedImageOf("p1")).toBeUndefined();
   });
   it("SHARE-5: tells a server invite from an old link", () => {
     expect(isInviteToken(TOKEN)).toBe(true);
