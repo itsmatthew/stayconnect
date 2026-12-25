@@ -31,6 +31,14 @@ export const sendPhotoFields = z.object({
   sealed: yesNo,
 });
 
+/** RX-1, RX-2: on a message or a photo, with a classic or (then `photo` is in the form) your own picture. */
+export const reactionFields = z.object({
+  on: z.enum(["message", "photo"]),
+  targetId: z.guid(),
+  classicId: z.guid().optional(),
+  caught: yesNo.optional(),
+});
+
 /** BE-15. Length is counted in characters, like the database check, so an emoji counts as one (not two UTF-16 units). */
 export const sendMemoryBody = z.object({
   groupId: z.guid(),

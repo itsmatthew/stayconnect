@@ -187,9 +187,17 @@ export async function readPhoto(db: Db, photos: PhotoStorage, userId: string, me
  */
 export async function purgePhotos(db: Db, photos: PhotoStorage): Promise<number> {
   const dead = await db.query<{ id: string; photo_key: string | null }>("select id, photo_key from memories where deleted_at is not null or expires_at <= now() limit 20");
-  if (dead.length === 0) return 0;
-  const keys = dead.flatMap((d) => (d.photo_key ? [d.photo_key] : []));
+  const ids = dead.map((d) => d.id);
+  // Reactions go with their photo, and by themselves after 60 days (RX-8).
+  const reactions = await db.query<{ id: string; photo_key: string | null }>(
+    `(select id, photo_key from reactions where memory_id = any($1::uuid[]))
+     union
+     (select id, photo_key from reactions where expires_at <= now() limit 50)`,
+    [ids],
+  );
+  const keys = [...dead, ...reactions].flatMap((d) => (d.photo_key ? [d.photo_key] : []));
   if (keys.length) await photos.remove(keys);
-  await db.query("delete from memories where id = any($1::uuid[])", [dead.map((d) => d.id)]);
+  if (reactions.length) await db.query("delete from reactions where id = any($1::uuid[])", [reactions.map((r) => r.id)]);
+  if (ids.length) await db.query("delete from memories where id = any($1::uuid[])", [ids]);
   return dead.length;
 }
