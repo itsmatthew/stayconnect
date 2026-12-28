@@ -6,3 +6,9 @@
 @media (prefers-reduced-motion: reduce) {
   .ms-anim { animation: none !important; }
 }
+/* The two-second camera and photo reactions, from the group chat reference. */
+@keyframes ms-ring { from { stroke-dashoffset: 704; } to { stroke-dashoffset: 0; } }
+@keyframes ms-flash { 0% { opacity: 0; } 30% { opacity: 0.9; } 100% { opacity: 0; } }
+@keyframes ms-blink { to { visibility: hidden; } }
+@keyframes ms-fan { from { opacity: 0; transform: translateY(40px) scale(0.6); } }
+@keyframes ms-land { from { opacity: 0; transform: translate(-60px, -120px) scale(2.4) rotate(-20deg); } }

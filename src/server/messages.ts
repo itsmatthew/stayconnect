@@ -25,13 +25,20 @@ interface MessageRow {
 const toMessage = (r: MessageRow): Message => ({ id: r.id, groupId: r.group_id, senderId: r.sender_id, text: r.text, createdAt: new Date(r.created_at) });
 
 // TODO(re-evaluate when circles are open to people beyond the friends test): limit how many messages one person can send a minute.
-/** CHAT-1 to CHAT-3. An id already used by anyone else, or in another circle, is NotFoundError and changes nothing. */
+/** CHAT-1 to CHAT-3, and CHAT-6: a message answers every photo its sender received in that circle, which unseals them. An id already used by anyone else, or in another circle, is NotFoundError and changes nothing. */
 export async function sendMessage(db: Db, userId: string, input: { id: string; groupId: string; text: string }): Promise<Message> {
   await requireMember(db, userId, input.groupId);
   await db.query(
-    `insert into messages (id, group_id, sender_id, text)
-     select $1::uuid, group_id, user_id, $4 from group_members where group_id = $2::uuid and user_id = $3
-     on conflict (id) do nothing`,
+    `with ins as (
+       insert into messages (id, group_id, sender_id, text)
+       select $1::uuid, group_id, user_id, $4 from group_members where group_id = $2::uuid and user_id = $3
+       on conflict (id) do nothing
+       returning id
+     )
+     insert into memory_replies (memory_id, user_id)
+     select mr.memory_id, $3 from ins, memory_recipients mr join memories m on m.id = mr.memory_id
+     where mr.user_id = $3 and m.group_id = $2::uuid and m.deleted_at is null and m.expires_at > now()
+     on conflict do nothing`,
     [input.id, input.groupId, userId, input.text.trim()],
   );
   const rows = await db.query<MessageRow>(

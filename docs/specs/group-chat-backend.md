@@ -9,6 +9,8 @@ Callers pass the acting `userId` (the verified Clerk user id).
 - **CHAT-4** Reading returns messages from every circle the caller is in, oldest first, starting when they joined: nothing from before. Leaving ends access at once.
 - **CHAT-5** A read returns at most the newest 100 messages of each circle.
 
+- **CHAT-6** Sending a message to a circle replies (BE-10) to every photo its sender has received there, so those photos show for whoever sent them (BE-8).
+
 Chat messages are ordinary messages, not memories: they aren't sealed, and nobody is told whether they've been read.
 
 TODO(decide before circles open beyond the friends test): how long chat messages are kept (ADR 0001 decision 7 covers memories only), and deleting your own message.

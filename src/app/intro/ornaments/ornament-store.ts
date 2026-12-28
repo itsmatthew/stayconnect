@@ -2,6 +2,7 @@
 // TODO(re-evaluate when ornaments come from the database): this stands in for the server, so only this
 // browser's user sees and makes changes.
 
+import { done, request } from "../idb";
 import type { OrnamentState } from "./ornaments";
 
 export const ORNAMENT_DB = "nowandthen-ornaments";
@@ -18,17 +19,6 @@ export type OrnamentStore = {
   deleteImage(id: string): Promise<void>;
   close(): void;
 };
-
-const request = <T>(r: IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-const done = (tx: IDBTransaction) =>
-  new Promise<void>((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("transaction aborted"));
-  });
 
 export async function openOrnamentStore(name = ORNAMENT_DB): Promise<OrnamentStore> {
   const open = indexedDB.open(name, 1);

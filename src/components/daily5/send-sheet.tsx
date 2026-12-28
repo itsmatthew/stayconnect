@@ -10,11 +10,18 @@ type SendSheetProps = {
   recipients: RecipientSections;
   /** One line telling the sender the truth: they'll like it more than you think (D5-15). */
   reassurance?: string | null;
+  /** What happens to the photo, in plain words (docs/specs/shared-circles.md, SHARE-11). */
+  privacy?: string;
+  /** Said when there's nobody to send to; "No circles yet" unless given. */
+  nobody?: string;
   /** Already picked, from a plan (PLAN-5). */
   initialPick?: string;
   onCancel: () => void;
   onSend: (recipientId: string, note: string) => void;
 };
+
+/** The server takes no more than this (docs/specs/memories-backend.md, BE-15). */
+const NOTE_MAX = 500;
 
 const SECTIONS = [
   ["closest circles", "closest"],
@@ -23,7 +30,7 @@ const SECTIONS = [
 ] as const;
 
 /** Step 1–2 of the reference: choose who (one circle, group or person), say what you remember (D5-11), send. */
-export function SendSheet({ photo, recipients, reassurance, initialPick, onCancel, onSend }: SendSheetProps) {
+export function SendSheet({ photo, recipients, reassurance, privacy, nobody = "No circles yet", initialPick, onCancel, onSend }: SendSheetProps) {
   const titleId = useId();
   const noteId = useId();
   const [query, setQuery] = useState("");
@@ -108,7 +115,7 @@ export function SendSheet({ photo, recipients, reassurance, initialPick, onCance
 
         {SECTIONS.every(([, key]) => !recipients[key].length) && (
           // docs/specs/demo.md, DEMO-2: nobody to send to yet.
-          <p style={{ margin: `${s(8)} 0`, textAlign: "center", fontFamily: FRAUNCES, fontStyle: "italic", fontWeight: 600, fontSize: s(15) }}>No circles yet</p>
+          <p style={{ margin: `${s(8)} 0`, textAlign: "center", fontFamily: FRAUNCES, fontStyle: "italic", fontWeight: 600, fontSize: s(15) }}>{nobody}</p>
         )}
 
         {SECTIONS.map(([label, key]) => {
@@ -166,6 +173,7 @@ export function SendSheet({ photo, recipients, reassurance, initialPick, onCance
               type="text"
               placeholder="the night we…"
               value={note}
+              maxLength={NOTE_MAX}
               onChange={(e) => setNote(e.target.value)}
               style={{ flex: 1, minWidth: 0, height: s(46), boxSizing: "border-box", padding: `0 ${s(16)}`, borderRadius: s(23), border: `${s(2)} solid ${NAVY}`, background: "#FFFBF0", font: "inherit", fontSize: s(15), fontWeight: 700, color: NAVY, outline: 0 }}
             />
@@ -182,6 +190,7 @@ export function SendSheet({ photo, recipients, reassurance, initialPick, onCance
         <div style={{ textAlign: "center", fontSize: s(12), fontWeight: 700, color: "#3F4664", minHeight: s(15) }}>
           {picked ? "tap the arrow to send" : "pick a circle or a person"}
         </div>
+        {privacy && <p style={{ margin: 0, textAlign: "center", fontSize: s(12), lineHeight: 1.4, color: "#3F4664" }}>{privacy}</p>}
       </div>
     </div>
   );

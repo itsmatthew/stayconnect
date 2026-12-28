@@ -36,6 +36,7 @@ type Daily5ClientProps = {
   folders?: FolderAccess;
   /** How many photos you've sent, for the send sheet's line (D5-15). */
   history?: SendHistoryStore;
+  sheetText?: { privacy: string; nobody: string };
   /** Your plans, for a photo that matches one (docs/specs/plans.md, PLAN-5). */
   plans?: { list: readonly Plan[]; nameOf: (who: string) => string | undefined };
 };
@@ -43,7 +44,7 @@ type Daily5ClientProps = {
 const POOL_LABELS = { mine: "My photos", family: "Family folder" } as const;
 const POOL_HINTS = { family: "The family computer’s photos, or a shared album saved to a folder." } as const;
 
-export function Daily5Client({ store, track, now, hasFace, recipients, dispatch, nav, gifts, drops, decode, folders, history: historyStore, plans }: Daily5ClientProps) {
+export function Daily5Client({ store, track, now, hasFace, recipients, dispatch, nav, gifts, drops, decode, folders, history: historyStore, sheetText, plans }: Daily5ClientProps) {
   const { state, addFiles } = useDaily5(store, now, hasFace, track, decode);
   const kept = useFolders(folders, addFiles);
   const [toast, setToast] = useState<string>();
@@ -77,6 +78,7 @@ export function Daily5Client({ store, track, now, hasFace, recipients, dispatch,
       recipients={recipients}
       onAddFiles={addFiles}
       reassurance={historyStore ? reassurance(history, localDateKey(new Date(now()))) : null}
+      sheetText={sheetText}
       onCancelSend={() => record("cancelled")}
       onSend={({ cardId, recipientId, note }) => {
         const photo = state.photos.find((p) => p.id === cardId);

@@ -41,8 +41,7 @@ const toMemory = (r: MemoryRow): Memory => ({
 /** BE-6. */
 export const RETENTION_DAYS = 60;
 
-// TODO(re-evaluate when real users have sent memories, before the friends rollout): a scheduled job that hard-deletes
-// rows past `expires_at` or with `deleted_at` set, plus their stored photos. Until then they're only hidden (BE-6, BE-12).
+// Rows past `expires_at` or with `deleted_at` set are hidden at once and really deleted, photos too, by `purgePhotos` (photos.ts).
 
 const COLUMNS = "m.id, m.group_id, m.sender_id, m.caption, m.photo_key, m.created_at";
 const LIVE = "m.deleted_at is null and m.expires_at > now()";
@@ -117,9 +116,9 @@ export async function getMemory(db: Db, userId: string, memoryId: string): Promi
                  where mr.memory_id = m.id and mr.user_id = $2)
          or (m.sender_id = $2
              and exists (select 1 from group_members where group_id = m.group_id and user_id = $2)
-             and exists (select 1 from memory_replies r
+             and (not m.sealed or exists (select 1 from memory_replies r
                          join group_members rm on rm.group_id = m.group_id and rm.user_id = r.user_id
-                         where r.memory_id = m.id))
+                         where r.memory_id = m.id)))
        )`,
     [memoryId, userId],
   );
@@ -145,7 +144,7 @@ export async function replyToMemory(db: Db, userId: string, memoryId: string): P
   if (rows[0].eligible === "0") throw new NotFoundError();
 }
 
-/** Soft delete by the sender only (BE-12). Rows and photos are purged by the TODO job above. */
+/** Soft delete by the sender only (BE-12). Rows and photos are purged by `purgePhotos`. */
 export async function deleteMemory(db: Db, userId: string, memoryId: string): Promise<void> {
   if (!isUuid(memoryId)) throw new NotFoundError();
   const rows = await db.query<{ id: string }>(

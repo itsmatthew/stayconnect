@@ -15,6 +15,8 @@ const WHY: Record<SharedProblem, string> = {
   gone: "This invite has run out. Ask your friend for a new one.",
   full: "This circle is full right now.",
   "slow-down": "That’s a lot of tries. Wait a few minutes, then try again.",
+  // Only sending a photo can answer this.
+  alone: "That didn’t work. Try again in a moment.",
   refused: "That didn’t work. Try again in a moment.",
   offline: "That didn’t go through. Check your connection and try again.",
 };

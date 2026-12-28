@@ -92,6 +92,22 @@ describe("circle chat and name routes wiring (API-1)", () => {
     const { GET: messages } = await import("../../../src/app/api/messages/route");
     const ctx = { params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000000" }) };
     const req = (method: string) => new Request("http://localhost/api/x", { method });
-    for (const res of [await me(req("PATCH")), await group(req("PATCH"), ctx), await send(req("POST"), ctx), await messages(req("GET"))]) expect(res.status).toBe(401);
+    const { POST: photo } = await import("../../../src/app/api/groups/[id]/photos/route");
+    const { GET: image } = await import("../../../src/app/api/memories/[id]/photo/route");
+    for (const res of [await me(req("PATCH")), await photo(req("POST"), ctx), await image(req("GET"), ctx), await group(req("PATCH"), ctx), await send(req("POST"), ctx), await messages(req("GET"))]) expect(res.status).toBe(401);
+  });
+});
+
+describe("reaction and classic routes wiring (API-1)", () => {
+  it("API-1: every one with no session is 401", async () => {
+    const ctx = { params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000000" }) };
+    const req = (method: string) => new Request("http://localhost/api/x", { method });
+    const { POST: react } = await import("../../../src/app/api/groups/[id]/reactions/route");
+    const { DELETE: takeBack } = await import("../../../src/app/api/reactions/[id]/route");
+    const { GET: face } = await import("../../../src/app/api/reactions/[id]/photo/route");
+    const { POST: add } = await import("../../../src/app/api/groups/[id]/classics/route");
+    const { DELETE: remove } = await import("../../../src/app/api/classics/[id]/route");
+    const { GET: classic } = await import("../../../src/app/api/classics/[id]/photo/route");
+    for (const res of [await react(req("POST"), ctx), await takeBack(req("DELETE"), ctx), await face(req("GET"), ctx), await add(req("POST"), ctx), await remove(req("DELETE"), ctx), await classic(req("GET"), ctx)]) expect(res.status).toBe(401);
   });
 });

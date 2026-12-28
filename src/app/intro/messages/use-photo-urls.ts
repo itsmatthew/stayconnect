@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import type { PhotoStore } from "../daily5/photo-store";
 
+export type ImageSource = Pick<PhotoStore, "image">;
+
 /** Object URLs for memory photos from the Daily 5 store, revoked when the thread or profile closes. */
-export function usePhotoUrls(store: PhotoStore | null, ids: readonly string[]): Record<string, string> {
+export function usePhotoUrls(store: ImageSource | null, ids: readonly string[]): Record<string, string> {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const key = ids.join(",");
   useEffect(() => {

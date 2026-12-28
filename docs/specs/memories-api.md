@@ -23,7 +23,7 @@ Checks run in this order, and the first to fail answers.
 
 ## Sending and reading memories
 
-Data rules are in `docs/specs/memories-backend.md` (BE-3 to BE-9). Memory responses list their fields explicitly: the storage `photoKey` is never returned, and photos are not accepted over HTTP yet.
+Data rules are in `docs/specs/memories-backend.md` (BE-3 to BE-9). Memory responses list their fields explicitly: the storage `photoKey` is never returned, and photos have their own endpoints (API-29, API-30).
 
 - **API-10** `POST /api/memories` with `{ "groupId": uuid, "caption": string }` sends a memory and returns `201` with `{ id }`. The caption is 0 to 500 characters, counted as characters (an emoji counts as one, matching the database). A malformed `groupId` or an invalid caption is `400`. Unknown fields, including `photoKey`, are ignored and not stored. A group the caller is not in, or that does not exist, is `404` (BE-3). A group with no other member is `409` (BE-4). Nothing is stored in any failing case.
 - **API-11** `GET /api/memories/inbox` returns `200` with `{ memories: [{ id, groupId, senderId, caption, createdAt, replied }] }`: memories the caller received, newest first (BE-7), never the caller's own sends.
@@ -70,4 +70,22 @@ Tracking: #32.
 - **API-24** `PATCH /api/me` with `{ displayName }` sets the caller's name (PRF-3) and returns `200` with `{ id, displayName, avatarUrl }`. A missing, blank or over-50-character name is `400`. (`GET /api/me`, API-23, is #49.)
 - **API-26** `PATCH /api/groups/{id}` with any of `{ name, colorId, logo }` changes the group (BE-18) and returns `200` with `{ updated: true }`. An empty change or a bad value is `400`; a group the caller isn't in is `404`.
 - **API-27** `POST /api/groups/{id}/messages` with `{ id: uuid, text }` sends a message (CHAT-1 to CHAT-3) and returns `201` with `{ id, groupId, senderId, mine, text, createdAt }`. Repeating it with the same id answers the same way and stores nothing new. Blank or over-long text, or a malformed message id, is `400`.
-- **API-28** `GET /api/messages` returns `200` with `{ messages: [...] }`, the same fields, for every circle the caller is in (CHAT-4, CHAT-5).
+- **API-28** `GET /api/messages` returns `200` with `{ messages: [...] }`, the same fields, for every circle the caller is in (CHAT-4, CHAT-5), and `photos: [{ id, groupId, senderId, mine, caption, takenAt, fileDated, createdAt }]` (PHOTO-5), `reactions: [{ id, targetId, userId, mine, classicId, caught }]` on those messages and photos (RX-3) and `classics: [{ id, groupId }]` (RX-6).
+
+## Photos
+
+Data rules are in `docs/specs/circle-photos-backend.md`.
+
+- **API-29** `POST /api/groups/{id}/photos` sends a photo, as `multipart/form-data` (anything else is `415`) with `photo` (a JPEG), `id` (uuid), `caption`, `takenAt` (ISO time), `fileDated` and `sealed` (`yes` or `no`). Returns `201` with `{ id }`; repeating it with the same id answers the same way and stores nothing new. A bad field, or a file that isn't a readable JPEG, is `400`; over 3 MB is `413`; a circle the caller isn't in is `404`; one with nobody else in it is `409` `no_recipients`; over the daily limit is `429`. Nothing is stored in any failing case.
+- **API-30** `GET /api/memories/{id}/photo` returns the image (`image/jpeg`, never cached) to whoever may read the memory (API-12). Everyone else gets the same `404`.
+
+## Reactions and classics
+
+Data rules are in `docs/specs/reactions-backend.md`. Uploads are `multipart/form-data` with a JPEG up to 512 KB; an unreadable file is `400`, a bigger one `413`.
+
+- **API-31** `POST /api/groups/{id}/reactions` with `on` (`message` or `photo`), `targetId`, and either `photo` with `caught` (`yes` or `no`) or `classicId`. Returns `201` with `{ id }`. Both, neither, or a bad field is `400`; something the caller can't see is `404`; over the daily limit is `429`.
+- **API-32** `DELETE /api/reactions/{id}` takes back the caller's own: `204`. Anyone else's is `404`.
+- **API-33** `GET /api/reactions/{id}/photo` returns the picture (`image/jpeg`, never cached) to whoever may see what it's on.
+- **API-34** `POST /api/groups/{id}/classics` with `photo` adds a classic: `201` with `{ id }`. A full set is `429`.
+- **API-35** `DELETE /api/classics/{id}` takes it out, for anyone in the circle: `204`.
+- **API-36** `GET /api/classics/{id}/photo` returns the picture to anyone in the circle.

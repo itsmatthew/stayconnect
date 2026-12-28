@@ -6,6 +6,7 @@ import { FILM } from "../daily5/polaroid";
 import type { HeaderSlotName } from "../profile/types";
 import { HeaderPicture, PickArea, type HeaderPane } from "../shared/header-photo";
 import { PartyAvatar } from "./avatar";
+import { Reactable } from "./reactions";
 import type { ThreadMessage } from "./types";
 
 /** A header half; `empty` marks a group half nobody has set yet (GP-12), drawn as the group's art. */
@@ -19,6 +20,11 @@ type ChatThreadProps = {
   delivered: boolean;
   /** Said under my last message while it hasn't got there. */
   unsent?: string;
+  /** Opens the ways to send a photo; without it there's no camera button. */
+  onSendPhoto?: () => void;
+  /** Reacting to a message, and seeing its reactions (docs/specs/reactions.md); without them there are none. */
+  onReact?: (messageId: string) => void;
+  onSeeReactions?: (messageId: string) => void;
   onBack: () => void;
   onSendText: (text: string) => void;
   /** Groups only: the header logo and name open the group's profile (docs/specs/group-profile.md, GP-1). */
@@ -47,7 +53,7 @@ const myBubble: CSSProperties = { padding: `${s(9)} ${s(13)}`, borderRadius: `${
 /** The server takes no more than this (docs/specs/group-chat-backend.md, CHAT-2). */
 const MESSAGE_MAX = 2000;
 
-export function ChatThread({ party, panes, messages, delivered, unsent, onBack, onSendText, onOpenProfile, onPickHeader }: ChatThreadProps) {
+export function ChatThread({ party, panes, messages, delivered, unsent, onSendPhoto, onReact, onSeeReactions, onBack, onSendText, onOpenProfile, onPickHeader }: ChatThreadProps) {
   const [draft, setDraft] = useState("");
   const group = party.kind === "group";
 
@@ -98,7 +104,9 @@ export function ChatThread({ party, panes, messages, delivered, unsent, onBack, 
           )}
         </header>
 
-        <div role="log" aria-label="Conversation" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: `${s(14)} ${s(14)} ${s(12)}`, display: "flex", flexDirection: "column", gap: s(5) }}>
+        {/* Reversed, so it opens on the newest message and stays there as more arrive. */}
+        <div role="log" aria-label="Conversation" style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", display: "flex", flexDirection: "column-reverse" }}>
+        <div style={{ marginBottom: "auto", padding: `${s(14)} ${s(14)} ${s(12)}`, display: "flex", flexDirection: "column", gap: s(5) }}>
           {messages.map((m) =>
             m.kind === "note" ? (
               <div key={m.id} data-note="" style={{ alignSelf: "center", maxWidth: s(280), padding: `${s(4)} 0`, textAlign: "center", fontSize: s(12), fontWeight: 700, color: "#3F4664", overflowWrap: "anywhere" }}>
@@ -111,7 +119,13 @@ export function ChatThread({ party, panes, messages, delivered, unsent, onBack, 
                 {!m.mine && group && m.sender && (
                   <span style={{ fontSize: s(11), fontWeight: 800, color: m.sender.look.ring, paddingLeft: s(4) }}>{m.sender.name}</span>
                 )}
-                {m.kind === "text" ? <div style={m.mine ? myBubble : theirBubble}>{m.text}</div> : <MemoryBubble m={m} />}
+                {onReact && onSeeReactions && m.reactable ? (
+                  <Reactable m={m} onReact={() => onReact(m.id)} onSee={() => onSeeReactions(m.id)}>
+                    <Bubble m={m} />
+                  </Reactable>
+                ) : (
+                  <Bubble m={m} />
+                )}
               </div>
             </div>
             ),
@@ -123,6 +137,7 @@ export function ChatThread({ party, panes, messages, delivered, unsent, onBack, 
             </div>
           )}
         </div>
+        </div>
 
         <form
           onSubmit={(e) => {
@@ -133,13 +148,14 @@ export function ChatThread({ party, panes, messages, delivered, unsent, onBack, 
           }}
           style={{ flex: "none", boxSizing: "border-box", padding: `${s(10)} ${s(12)} ${s(30)}`, background: PAPER, borderTop: `${s(2)} solid #E2D3A8`, display: "flex", alignItems: "center", gap: s(8) }}
         >
-          {/* TODO(re-evaluate when sending photos in chat is designed): does nothing yet. */}
-          <button type="button" aria-label="Add a photo" style={{ ...roundButton, flex: "none", background: "#FFFBF0" }}>
+          {onSendPhoto && (
+          <button type="button" aria-label="Send a photo" onClick={onSendPhoto} style={{ ...roundButton, flex: "none", background: "#FFFBF0" }}>
             <svg width={s(20)} height={s(20)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
               <circle cx="12" cy="13" r="3.5" />
             </svg>
           </button>
+          )}
           <input
             type="text"
             aria-label={`Message ${party.name}`}
@@ -207,6 +223,10 @@ function SenderAvatar({ sender }: { sender?: ThreadMessage["sender"] }) {
       }}
     />
   );
+}
+
+function Bubble({ m }: { m: Exclude<ThreadMessage, { kind: "note" }> }) {
+  return m.kind === "text" ? <div style={m.mine ? myBubble : theirBubble}>{m.text}</div> : <MemoryBubble m={m} />;
 }
 
 /** A sent Daily 5 memory: a small polaroid with its date, then the note. */
