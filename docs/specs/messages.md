@@ -15,5 +15,6 @@ Tests: `tests/messages/`.
 | MSG-7 | **Kept.** Conversations, sealed memories and last-opened times are kept in localStorage and survive a reload. Memory photos are loaded from the Daily 5 photo store (IndexedDB) by id. |
 | MSG-8 | **No messages yet.** With no pinned circles or people and no listed chats, the screen shows "No messages yet. Send a memory to start one." under the search box. |
 | MSG-9 | **Notes.** A group's thread can hold small centered notes that aren't messages, such as a rename (`docs/specs/group-rename.md`, RENAME-5/6). |
+| MSG-10 | **Not there yet.** In a shared circle, "Delivered" waits until the server has the message; until then the line says so (`docs/specs/shared-circles.md`, SHARE-8). A message is at most 2000 characters. |
 
 Layout and glow animation are visual and checked against the designer's references. The tests pin structure, labels, order and the sealed rules.

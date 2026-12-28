@@ -83,6 +83,11 @@ import { shouldAsk, type AboutStore } from "./onboarding/about";
 import { AboutClient } from "./onboarding/about-client";
 import { localAbout } from "./onboarding/local-about";
 import { useAbout } from "./onboarding/use-about";
+import { JoinClient } from "./shared/join-client";
+import { isInviteToken, photoGroups, problemOf, type SharedService } from "./shared/shared-circles";
+import { useSharedCircles } from "./shared/use-shared-circles";
+import { inviteMessage } from "./onboarding/start-circle";
+import type { ChatAction } from "./messages/conversations";
 
 type AppClientProps = {
   initialTab?: NavLabel;
@@ -140,6 +145,8 @@ type AppClientProps = {
   inviteLink?: InviteLink;
   /** Your answers to the onboarding questions (docs/specs/onboarding.md, ONB-23). TODO(server): a fake. */
   aboutStore?: (storageSuffix: string) => AboutStore;
+  /** Accounts and circles on the server (docs/specs/shared-circles.md). Without it, circles stay in this browser. */
+  shared?: SharedService;
 };
 
 /** Work on a store that must finish before it closes. */
@@ -229,6 +236,7 @@ export function AppClient({
   planStore = localPlans,
   inviteLink = addressInvite,
   aboutStore = localAbout,
+  shared,
 }: AppClientProps) {
   const [tab, setTab] = useState<NavLabel>(initialTab);
   const browserFolderAccess = useBrowserFolders();
@@ -246,23 +254,31 @@ export function AppClient({
   const [mailboxFrom] = useState(() => mailboxSetting(data.storageSuffix));
   const [inboxState, inboxDispatch, inboxLoaded] = useInbox(inbox(data.storageSuffix), () => data.mail(now()));
   const mine = useMyCircles(myCircles(data.storageSuffix));
-  // Circles you started come first, wherever groups are (ONB-13).
-  const groups = useMemo(() => withMyCircles(data.groups, mine.circles, circleGroup), [data.groups, mine.circles]);
-  // Someone with no circles finds a welcome letter in their mailbox, once (docs/specs/onboarding.md, ONB-1).
-  const welcome = inboxLoaded && mine.loaded && welcomeDue(inboxState, groups.length);
-  useEffect(() => {
-    if (welcome) inboxDispatch({ type: "welcome", at: now() });
-  }, [welcome, inboxDispatch, now]);
-  const [names, saveGroupName] = useGroupNames(groupNames(data.storageSuffix));
   // What you told us when you joined (ONB-23): your name goes wherever "you" was (ONB-24).
   const [aboutSaved] = useState(() => aboutStore(data.storageSuffix));
   const about = useAbout(aboutSaved);
   const myName = about.about.name || data.senderName;
+  const [chat, chatDispatch] = useChat(now, data.seedConversations, data.storageSuffix);
+  const live = useSharedCircles(shared, { name: myName, inMessages: tab === "Messages", chat, dispatch: chatDispatch });
+  /** Text to a shared circle goes to the server too (SHARE-8). */
+  const dispatch = (a: ChatAction) => (a.type === "sendText" && a.conversationId.startsWith("group:") && live.has(a.conversationId.slice("group:".length)) ? live.sendText(a) : chatDispatch(a));
+  // Shared circles, then ones you started in this browser, wherever groups are (ONB-13).
+  // TODO(re-evaluate when shared circles are on for everyone): offer to move this browser's circles to the server.
+  const groups = useMemo(() => [...live.groups, ...withMyCircles(data.groups, mine.circles, circleGroup)], [live.groups, data.groups, mine.circles]);
+  // Someone with no circles finds a welcome letter in their mailbox, once (docs/specs/onboarding.md, ONB-1).
+  const welcome = inboxLoaded && mine.loaded && live.ready && welcomeDue(inboxState, groups.length);
+  useEffect(() => {
+    if (welcome) inboxDispatch({ type: "welcome", at: now() });
+  }, [welcome, inboxDispatch, now]);
+  const [names, saveGroupName] = useGroupNames(groupNames(data.storageSuffix));
   // Names and colors are applied once, here, so every screen shows the same ones (COLOR-9, RENAME-7).
   const viewerData = useMemo(() => ({ ...data, senderName: myName, groups: withViewerColors(withGroupNames(groups, names), overrides) }), [data, myName, groups, names, overrides]);
   const homeGroups = useMemo(() => withOrnaments(viewerData.groups, ornaments.state, ornaments.urls), [viewerData.groups, ornaments.state, ornaments.urls]);
-  const [chat, dispatch] = useChat(now, data.seedConversations, data.storageSuffix);
-  const recipients = useMemo(() => recipientSections(homeGroups, data.friends), [homeGroups, data.friends]);
+  // Photos and gifts can't reach a shared circle yet, so they're never offered there (SHARE-10).
+  // TODO(re-evaluate when photo storage exists): send Daily 5 photos to shared circles.
+  const sendGroups = useMemo(() => photoGroups(homeGroups, live.groups), [homeGroups, live.groups]);
+  const recipients = useMemo(() => recipientSections(sendGroups, data.friends), [sendGroups, data.friends]);
+  const chatParties = useMemo(() => recipientSections(homeGroups, data.friends), [homeGroups, data.friends]);
   const nameOf = (id: string) => data.friends.find((f) => f.id === id)?.name;
   const [circle, circleDispatch] = useCircle(data.rings, data.storageSuffix);
   const gifts = useReceived(received(data.storageSuffix), () => data.gifts(now()), now);
@@ -296,10 +312,10 @@ export function AppClient({
     return () => clearTimeout(id);
   }, [tourDue, tourReady, tourDelayMs]);
   // An invite link (ONB-19 to ONB-21): join its circle once the saved circles and mailbox are read, so neither load overwrites it.
-  const [invite] = useState(() => {
-    const token = inviteLink.read();
-    return token ? readInvite(token) : null;
-  });
+  const [inviteToken] = useState(() => inviteLink.read());
+  const [invite] = useState(() => (inviteToken ? readInvite(inviteToken) : null));
+  /** An invite to a shared circle, until it's taken or put off (SHARE-5). It stays in the address until then, so signing in can't lose it. */
+  const [spot, setSpot] = useState(() => (shared && inviteToken && !invite && isInviteToken(inviteToken) ? inviteToken : null));
   const [inviteDone, setInviteDone] = useState(false);
   const [joining, setJoining] = useState<InvitePayload | null>(null);
   if (invite && !inviteDone && mine.loaded && inboxLoaded) {
@@ -323,7 +339,9 @@ export function AppClient({
     inboxDispatch({ type: "welcome", at: now() });
   }, [joining, addCircle, inboxDispatch, now]);
   // A new person answers a few questions first, once the intro is over (ONB-23); `asking` holds until they're done.
-  if (!asking && shown && mine.loaded && shouldAsk({ loaded: about.loaded, about: about.about, hasCircles: groups.length > 0, invited: !!joining })) setAsking(true);
+  const ask = shown && mine.loaded && live.ready && shouldAsk({ loaded: about.loaded, about: about.about, hasCircles: groups.length > 0, invited: !!joining || !!spot });
+  if (!asking && ask) setAsking(true);
+  const spotShown = !!spot && shown && about.loaded && live.ready && !asking && !ask;
   const [inviteService] = useState(circleInvites);
   const [profileStore] = useState(() => profile(data.storageSuffix));
   const [nudgesSaved] = useState(() => nudgeStore(data.storageSuffix));
@@ -340,11 +358,11 @@ export function AppClient({
   const [openThread, setOpenThread] = useState<string | null>(null);
 
   // Your circles and friends, by conversation id, for plans (docs/specs/plans.md).
-  const planPeople = useMemo(() => [...recipients.closest, ...recipients.others, ...recipients.people], [recipients]);
+  const planPeople = useMemo(() => [...chatParties.closest, ...chatParties.others, ...chatParties.people], [chatParties]);
   const planName = (id: string) => planPeople.find((p) => p.id === id)?.name;
   const known = (id: string) => planName(id) !== undefined;
   // One thing at a time over Circles (NUDGE-8, PLAN-6): the check-in, then a day plan, then a reach-out nudge.
-  const quiet = tab === "Circles" && shown && !asking && !popups.screen && !tour && !tourDue && !starting && !joining && !nudgeSettings && !plansOpen;
+  const quiet = tab === "Circles" && shown && !asking && !popups.screen && !tour && !tourDue && !starting && !joining && !spot && !nudgeSettings && !plansOpen;
   const checkInWaiting = nudges.loaded && checkInDue(now(), nudges.state.settings, nudges.state.log);
   const planWaiting = plans.loaded ? duePlan(plans.state, now(), known) : undefined;
   if (!planShown && quiet && !nudgeShowing && !checkInWaiting && planWaiting) setPlanShown(planWaiting);
@@ -394,10 +412,28 @@ export function AppClient({
       ME,
       now(),
     );
+  const sharedInvites: CircleInvites = {
+    create: async (c) => live.start(c.id, { name: c.name, colorId: c.colorId, logo: c.logo ?? "crest" }),
+  };
+  /** "Invite someone" on a shared circle you started (SHARE-9). */
+  const inviteTo = (groupId: string) => {
+    const g = homeGroups.find((x) => x.id === groupId);
+    if (!g || !live.owns(groupId)) return undefined;
+    return async () => {
+      try {
+        const how = await shareService.share({ url: await live.inviteLink(groupId), text: inviteMessage(g.name) });
+        return how === "copied" ? "Link copied. Paste it to your friend." : how === "cancelled" ? "Your link is ready. Tap again to send it." : undefined;
+      } catch (e) {
+        return problemOf(e) === "gone" ? "You can’t invite people to this circle." : "That didn’t go through. Check your connection and try again.";
+      }
+    };
+  };
   /** A circle you started: saved, its logo and header photos set, as you'd set them on its profile (ONB-13). */
   const makeCircle = ({ circle, logo, now: nowPhoto, then }: NewCircle) => {
-    mine.add(circle);
-    void ornaments.change(circle.id, LOGO, Promise.resolve({ image: logo, caption: "" }), ME, now());
+    // A shared circle is already on the server, which also draws its logo for everyone (SHARE-4).
+    if (shared) void live.refresh();
+    else mine.add(circle);
+    if (!shared) void ornaments.change(circle.id, LOGO, Promise.resolve({ image: logo, caption: "" }), ME, now());
     if (then) void saveHeaderPhoto(circle.id, "first", then);
     if (nowPhoto) void saveHeaderPhoto(circle.id, "last", nowPhoto);
   };
@@ -415,11 +451,12 @@ export function AppClient({
   const renameGroup = async (groupId: string, raw: string) => {
     const check = validateGroupName(raw);
     if (!check.ok) return;
+    if (live.has(groupId)) return live.rename(groupId, check.name);
     await saveGroupName(groupId, check.name);
     dispatch({ type: "rename", id: crypto.randomUUID(), conversationId: conversationId("group", groupId), by: ME, name: check.name, at: now() });
   };
   /** Everything a gift needs, for Me and Daily 5 (docs/specs/gifts.md). */
-  const giftDeps: GiftDeps = { store: giftStore(data.storageSuffix), events: giftEvents(data.storageSuffix), photos: store, placements: circle.placements, groups: homeGroups, friends: viewerData.friends, senderName: myName, payment: paymentService, delivery: giftDelivery(data.storageSuffix),
+  const giftDeps: GiftDeps = { store: giftStore(data.storageSuffix), events: giftEvents(data.storageSuffix), photos: store, placements: circle.placements, groups: sendGroups, friends: viewerData.friends, senderName: myName, payment: paymentService, delivery: giftDelivery(data.storageSuffix),
     keepOwn: gifts.receive,
     birthdays,
     // A gift opening on someone's birthday, sent from anywhere, marks their reminder (MAILBOX-12).
@@ -451,7 +488,15 @@ export function AppClient({
           mine={viewerData.groups}
           me={myName || undefined}
           now={now}
-          invites={inviteService}
+          invites={shared ? sharedInvites : inviteService}
+          signInFirst={
+            shared &&
+            (() => {
+              if (shared.account.status === "in") return false;
+              shared.signIn();
+              return true;
+            })
+          }
           share={shareService}
           onCreate={makeCircle}
           leaveLabel={starting === "tree" ? "Close" : undefined}
@@ -466,6 +511,26 @@ export function AppClient({
             setFocus(id);
             navigate("Circles");
             if (first) setTourDue((d) => ({ n: (d?.n ?? 0) + 1 }));
+          }}
+        />
+      )}
+      {spot && spotShown && shared && (
+        <JoinClient
+          token={spot}
+          service={shared}
+          onClose={() => {
+            setSpot(null);
+            inviteLink.clear();
+          }}
+          onJoined={(c) => {
+            setSpot(null);
+            inviteLink.clear();
+            inboxDispatch({ type: "welcome", at: now() });
+            void live.refresh().then(() => {
+              setFocus(c.circleId);
+              navigate("Circles");
+              if (c.joined) setTourDue((d) => ({ n: (d?.n ?? 0) + 1, joined: c.name }));
+            });
           }}
         />
       )}
@@ -567,6 +632,7 @@ export function AppClient({
           store={store}
           groups={homeGroups}
           friends={data.friends}
+          members={live.people}
           replies={data.replies}
           initialOpenId={openThread}
           nav={nav}
@@ -590,6 +656,7 @@ export function AppClient({
             colors: { overrides, onChange: setColorOverride },
             rename: renameGroup,
             setHeaderPhoto: saveHeaderPhoto,
+            invite: inviteTo,
           }}
         />
       );

@@ -51,6 +51,10 @@ export type GroupProfileProps = {
   onChangeColor: () => void;
   /** Opens the rename dialog (docs/specs/group-rename.md, RENAME-2). */
   onRename: () => void;
+  /** Sends an invite link; only for circles you started (docs/specs/shared-circles.md, SHARE-9). */
+  onInvite?: () => void;
+  /** What happened to the invite, when it needs saying. */
+  inviteNote?: string;
   onViewOrnament: (index: number) => void;
   /** A blank ornament goes straight to the add flow (docs/specs/home.md, HOME-20). */
   onAddOrnament: (index: number) => void;

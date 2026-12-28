@@ -18,8 +18,8 @@ Checks run in this order, and the first to fail answers.
 
 ## Groups
 
-- **API-8** `POST /api/groups` with `{ "name": string }` creates a group (BE-1, BE-15) and returns `201` with `{ id, name }`. The name is 1 to 80 characters after trimming. Extra fields are ignored.
-- **API-9** `GET /api/groups` returns `200` with `{ groups: [{ id, name, role }] }`: only the caller's groups, newest first (BE-16).
+- **API-8** `POST /api/groups` with `{ "name": string, "colorId"?, "logo"? }` creates a group (BE-1, BE-15, BE-17) and returns `201` with `{ id, name }`. The name is 1 to 80 characters after trimming. Extra fields are ignored.
+- **API-9** `GET /api/groups` returns `200` with `{ groups: [{ id, name, role, colorId, logo, createdAt, joinedAt, members: [{ id, displayName, you }] }] }` (BE-17; `you` marks the caller): only the caller's groups, newest first (BE-16).
 
 ## Sending and reading memories
 
@@ -64,3 +64,10 @@ Data rules are in `docs/specs/group-membership.md` (GM-1 to GM-5).
 - **API-22** `DELETE /api/groups/{id}/members/{userId}` removes `{userId}` from the group and returns `200` with `{ removed: true }`. The owner can remove anyone else, and any member can remove themself. A member removing someone else, a non-member, an unknown or malformed group id, a target who is not in the group, and an owner of another group all return the same `404`. The last owner gets `409` with `{ "error": "last_owner" }`. `{userId}` is a Clerk user id: a string of 1 to 255 characters, otherwise `400`. A cross-origin request is `403`.
 
 Tracking: #32.
+
+## Your name, circles and chat
+
+- **API-24** `PATCH /api/me` with `{ displayName }` sets the caller's name (PRF-3) and returns `200` with `{ id, displayName, avatarUrl }`. A missing, blank or over-50-character name is `400`. (`GET /api/me`, API-23, is #49.)
+- **API-26** `PATCH /api/groups/{id}` with any of `{ name, colorId, logo }` changes the group (BE-18) and returns `200` with `{ updated: true }`. An empty change or a bad value is `400`; a group the caller isn't in is `404`.
+- **API-27** `POST /api/groups/{id}/messages` with `{ id: uuid, text }` sends a message (CHAT-1 to CHAT-3) and returns `201` with `{ id, groupId, senderId, mine, text, createdAt }`. Repeating it with the same id answers the same way and stores nothing new. Blank or over-long text, or a malformed message id, is `400`.
+- **API-28** `GET /api/messages` returns `200` with `{ messages: [...] }`, the same fields, for every circle the caller is in (CHAT-4, CHAT-5).

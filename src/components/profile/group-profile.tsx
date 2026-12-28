@@ -35,7 +35,7 @@ const UP_TO_CHIPS = ["#C8432B", "#D99A12", "#4F8A3C"];
  * No superlatives and no ranking of members, on purpose.
  */
 export function GroupProfile(props: GroupProfileProps) {
-  const { party, members, ornaments, photos, hasMore, then, goal, upTo, header, onPickHeader, onPickPrompt, onDismissPrompt, onBack, onChangeLogo, onChangeColor, onRename, onViewOrnament, onAddOrnament, onSeeAll, onEditGoal, onToggleIn } = props;
+  const { party, members, ornaments, photos, hasMore, then, goal, upTo, header, onPickHeader, onPickPrompt, onDismissPrompt, onBack, onChangeLogo, onChangeColor, onRename, onInvite, inviteNote, onViewOrnament, onAddOrnament, onSeeAll, onEditGoal, onToggleIn } = props;
   const photosId = useId();
   return (
     <div
@@ -98,6 +98,17 @@ export function GroupProfile(props: GroupProfileProps) {
         </div>
 
         <MembersString members={members} />
+
+        {onInvite && (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: s(6) }}>
+            <button type="button" onClick={onInvite} style={{ minHeight: 44, padding: `0 ${s(22)}`, borderRadius: s(22), border: `2px solid ${NAVY}`, background: PAPER, color: NAVY, fontFamily: FRAUNCES, fontWeight: 800, fontSize: s(15), cursor: "pointer" }}>
+              Invite someone
+            </button>
+            <span role="status" style={{ fontSize: s(13), fontWeight: 600, color: "#3F4664" }}>
+              {inviteNote}
+            </span>
+          </div>
+        )}
 
         <section aria-label="Defining memories" style={{ margin: `0 ${s(14)}`, display: "flex", justifyContent: "space-around" }}>
           {ornaments.map((m, i) => (
