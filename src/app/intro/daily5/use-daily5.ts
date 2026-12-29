@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { localDateKey, needsNewPick, pickDaily, type PoolId } from "./daily-pick";
+import { SOURCE_IDS } from "@/components/daily5/guides";
+import type { SourceId, SourceView } from "@/components/daily5/types";
+import { exportNote, importExport } from "./import-export";
 import { importPhotos, type ImportProgress } from "./import-photos";
 import type { PhotoStore, StoredPhoto } from "./photo-store";
 
@@ -13,7 +16,21 @@ export type Daily5State = {
   dateKey: string;
   photos: DailyPhoto[];
   pools: Record<PoolId, PoolState>;
+  sources: Record<SourceId, SourceView>;
 };
+
+/** Photos in each pool and from each export. Exports join My photos but are counted on their own (docs/specs/photo-sources.md). */
+function tally(all: readonly StoredPhoto[]) {
+  const pools: Record<PoolId, number> = { mine: 0, family: 0 };
+  const sources = Object.fromEntries(SOURCE_IDS.map((id) => [id, 0])) as Record<SourceId, number>;
+  for (const p of all) {
+    if (p.source) sources[p.source]++;
+    else pools[p.pool]++;
+  }
+  return { pools, sources };
+}
+const withCounts = (s: Record<SourceId, SourceView>, counts: Record<SourceId, number>) =>
+  Object.fromEntries(SOURCE_IDS.map((id) => [id, { ...s[id], count: counts[id] }])) as Record<SourceId, SourceView>;
 
 /**
  * Wires the pure Daily 5 rules to the photo store (docs/specs/daily5.md, D5-2/6–8):
@@ -34,6 +51,7 @@ export function useDaily5(
     dateKey: localDateKey(new Date(now())),
     photos: [],
     pools: { mine: { count: 0, skipped: 0 }, family: { count: 0, skipped: 0 } },
+    sources: withCounts({} as Record<SourceId, SourceView>, tally([]).sources),
   }));
   const urls = useRef<string[]>([]);
   const dayIds = useRef<string[] | undefined>(undefined);
@@ -71,15 +89,16 @@ export function useDaily5(
     urls.current.forEach((u) => URL.revokeObjectURL(u));
     urls.current = photos.map((p) => p.src).filter(Boolean);
 
-    const counts = await store.counts();
+    const counts = tally(all);
     setState((s) => ({
       loading: false,
       dateKey,
       photos,
       pools: {
-        mine: { ...s.pools.mine, count: counts.mine },
-        family: { ...s.pools.family, count: counts.family },
+        mine: { ...s.pools.mine, count: counts.pools.mine },
+        family: { ...s.pools.family, count: counts.pools.family },
       },
+      sources: withCounts(s.sources, counts.sources),
     }));
   }, [store, now, hasFace]);
   const refresh = useCallback(() => track(load()), [track, load]);
@@ -109,7 +128,7 @@ export function useDaily5(
           const setPool = (patch: Partial<PoolState>) =>
             setState((s) => ({ ...s, pools: { ...s.pools, [pool]: { ...s.pools[pool], ...patch } } }));
           const result = await importPhotos(files, pool, store, { ...(decode ? { decode } : {}), onProgress: (progress) => setPool({ progress }) });
-          setPool({ progress: undefined, skipped: result.skipped, count: (await store.counts())[pool] });
+          setPool({ progress: undefined, skipped: result.skipped, count: tally(await store.list()).pools[pool] });
           // The day's set is fixed once full; until then, new photos can fill it.
           if (needsNewPick(dayIds.current)) await refresh();
         })(),
@@ -117,5 +136,27 @@ export function useDaily5(
     [store, refresh, track, decode],
   );
 
-  return { state, addFiles };
+  const addExport = useCallback(
+    (source: SourceId, files: File[]) =>
+      track(
+        (async () => {
+          if (!store) return;
+          const set = (patch: Partial<SourceView>) => setState((s) => ({ ...s, sources: { ...s.sources, [source]: { ...s.sources[source], ...patch } } }));
+          set({ opening: true, note: undefined });
+          // Asks the browser not to clear these photos when the device runs low.
+          void navigator.storage?.persist?.().catch(() => {});
+          try {
+            const result = await importExport(files, source, store, { ...(decode ? { decode } : {}), onProgress: (progress) => set({ opening: false, progress }) });
+            set({ note: exportNote(result, source), count: tally(await store.list()).sources[source] });
+          } catch {
+            set({ note: "Something went wrong opening that. Your files are fine; try adding them again." });
+          }
+          set({ opening: false, progress: undefined });
+          if (needsNewPick(dayIds.current)) await refresh();
+        })(),
+      ),
+    [store, refresh, track, decode],
+  );
+
+  return { state, addFiles, addExport };
 }

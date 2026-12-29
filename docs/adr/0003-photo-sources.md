@@ -41,8 +41,10 @@ phone, so its photos can't reach Daily 5 on your phone unless they're uploaded, 
 5. **Pools.** Sources feed the existing pools: the phone, Snapchat, Google and Facebook / Instagram go to "My
    photos", and the family computer goes to "Family folder", so the 3 + 2 split (D5-6) still holds. Each photo
    remembers its source, so a source can be removed with all its photos.
-6. **Device storage.** An export can hold tens of thousands of photos. Each source keeps up to 2,000 photos on the
-   device, picked at random, stored as today (D5-3), with "Bring in more" for a new pick.
+6. **Device storage.** An export can hold tens of thousands of photos. Up to 1,000 come in at a time, picked at random,
+   stored as today (D5-3); adding the same files again brings in more.
+7. **Four options** (Jackson, December 2026): My photos, Family folder, Snap Memories and Other, with Google Photos, Facebook
+   and Instagram inside Other.
 
 ## Alternatives
 

@@ -1,10 +1,11 @@
 // The photo pools, kept only in this browser's IndexedDB (docs/specs/daily5.md, D5-2/3/7/8).
 // Metadata and image bytes live in separate stores so listing thousands of photos never loads the images.
 
+import type { SourceId } from "@/components/daily5/types";
 import type { PhotoMeta, PoolId } from "./daily-pick";
 
 /** `fileDated`: dated by the file, not EXIF (D5-4). */
-export type StoredPhoto = PhotoMeta & { fileKey: string; hasFace?: boolean; fileDated?: true };
+export type StoredPhoto = PhotoMeta & { fileKey: string; hasFace?: boolean; fileDated?: true; /** The export it came from (docs/specs/photo-sources.md); none for a pick or a folder. */ source?: SourceId };
 export type NewPhoto = Omit<StoredPhoto, "id" | "hasFace"> & { image: Blob };
 
 export type PhotoStore = {

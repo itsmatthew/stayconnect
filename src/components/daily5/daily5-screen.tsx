@@ -1,15 +1,16 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import "./daily5.css";
 import { HeaderActions, Wordmark } from "../home/header-actions";
 import type { NavProps } from "../home/main-nav";
 import { FRAUNCES, NAVY, s } from "../home/units";
 import { TabFrame } from "../shell/tab-frame";
+import { PhotoAsk } from "./photo-ask";
 import { PhotoPools } from "./photo-pools";
 import { Polaroid } from "./polaroid";
 import { GiftToast } from "./gift-toast";
 import { SendSheet } from "./send-sheet";
 import { SentFlight } from "./sent-flight";
-import type { Daily5Card, FolderActions, PoolId, PoolView, RecipientSections } from "./types";
+import type { Daily5Card, FolderActions, PoolId, PoolView, RecipientSections, Sources } from "./types";
 
 export type Daily5ScreenProps = {
   todayLabel: string;
@@ -19,6 +20,10 @@ export type Daily5ScreenProps = {
   onAddFiles: (pool: PoolId, files: File[]) => void;
   /** Where the browser can remember a pool's folder (D5-14). */
   folders?: FolderActions;
+  /** Snap Memories and Other, below the two pools (docs/specs/photo-sources.md). */
+  sources?: Sources;
+  /** Shows the card asking for old photos; called when it's closed (SRC-9). */
+  onCloseAsk?: () => void;
   onSend: (send: { cardId: string; recipientId: string; note: string }) => void;
   /** The send sheet's reassurance line, if it shows this time (D5-15). */
   reassurance?: string | null;
@@ -39,9 +44,10 @@ export type Daily5ScreenProps = {
 };
 
 /** Daily 5 (docs/specs/daily5.md): today's five polaroids, the send sheet, and the photo pools. */
-export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles, folders, onSend, reassurance, sheetText, onCancelSend, nav, loading, onMailbox, onGift, toast, onDismissToast }: Daily5ScreenProps) {
+export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles, folders, sources, onCloseAsk, onSend, reassurance, sheetText, onCancelSend, nav, loading, onMailbox, onGift, toast, onDismissToast }: Daily5ScreenProps) {
   const [sending, setSending] = useState<(Daily5Card & { pick?: string }) | null>(null);
   const [flying, setFlying] = useState<{ key: number; src: string; color?: string } | null>(null);
+  const poolsAt = useRef<HTMLDivElement>(null);
   const landed = useCallback(() => setFlying(null), []);
 
   return (
@@ -58,6 +64,7 @@ export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles,
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: s(30), padding: `0 ${s(14)} ${s(30)}` }}>
+        {onCloseAsk && <PhotoAsk onAdd={() => poolsAt.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })} onClose={onCloseAsk} />}
         {cards.map((card, i) => (
           <Polaroid key={card.id} card={card} index={i} onSend={() => setSending(card)} onPlan={card.plan && (() => setSending({ ...card, pick: card.plan!.to }))} onMailbox={onMailbox && (() => onMailbox(card.id))} onGift={onGift && (() => onGift(card.id))} />
         ))}
@@ -66,7 +73,9 @@ export function Daily5Screen({ todayLabel, cards, pools, recipients, onAddFiles,
             Add your photos and your family’s below. Each day, five photos at least a week old will appear here.
           </p>
         )}
-        <PhotoPools pools={pools} onAddFiles={onAddFiles} folders={folders} loading={loading} />
+        <div ref={poolsAt} style={{ scrollMarginTop: s(20) }}>
+          <PhotoPools pools={pools} onAddFiles={onAddFiles} folders={folders} sources={sources} loading={loading} />
+        </div>
       </div>
 
       {sending && (

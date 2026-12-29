@@ -11,6 +11,7 @@ import { ME, type ChatAction } from "../messages/conversations";
 import { formatPhotoDate, formatToday } from "./format";
 import type { PhotoStore } from "./photo-store";
 import type { FolderAccess } from "./folders";
+import { FEW_PHOTOS, type PhotoAskStore } from "./photo-ask";
 import { emptyHistory, historyReducer, reassurance, type SendHistoryStore } from "./reassure";
 import { localDateKey } from "./daily-pick";
 import { photoPlanFor, type Plan } from "../plans/plans";
@@ -36,6 +37,8 @@ type Daily5ClientProps = {
   folders?: FolderAccess;
   /** How many photos you've sent, for the send sheet's line (D5-15). */
   history?: SendHistoryStore;
+  /** Whether the card asking for old photos was closed (docs/specs/photo-sources.md, SRC-9). */
+  photoAsk?: PhotoAskStore;
   sheetText?: { privacy: string; nobody: string };
   /** Your plans, for a photo that matches one (docs/specs/plans.md, PLAN-5). */
   plans?: { list: readonly Plan[]; nameOf: (who: string) => string | undefined };
@@ -44,8 +47,10 @@ type Daily5ClientProps = {
 const POOL_LABELS = { mine: "My photos", family: "Family folder" } as const;
 const POOL_HINTS = { family: "The family computer’s photos, or a shared album saved to a folder." } as const;
 
-export function Daily5Client({ store, track, now, hasFace, recipients, dispatch, nav, gifts, drops, decode, folders, history: historyStore, sheetText, plans }: Daily5ClientProps) {
-  const { state, addFiles } = useDaily5(store, now, hasFace, track, decode);
+export function Daily5Client({ store, track, now, hasFace, recipients, dispatch, nav, gifts, drops, decode, folders, history: historyStore, photoAsk, sheetText, plans }: Daily5ClientProps) {
+  const { state, addFiles, addExport } = useDaily5(store, now, hasFace, track, decode);
+  const [askClosed, setAskClosed] = useState(() => !photoAsk || typeof window === "undefined" || photoAsk.closed());
+  const photoCount = [...Object.values(state.pools), ...Object.values(state.sources)].reduce((n, p) => n + p.count, 0);
   const kept = useFolders(folders, addFiles);
   const [toast, setToast] = useState<string>();
   // Only ever read when the sheet opens, which never happens on the server.
@@ -75,6 +80,15 @@ export function Daily5Client({ store, track, now, hasFace, recipients, dispatch,
         return { id, label: POOL_LABELS[id], ...(id in POOL_HINTS ? { hint: POOL_HINTS[id as keyof typeof POOL_HINTS] } : {}), ...state.pools[id], ...(f?.folder ? { folder: f.folder.name } : {}), ...(f?.error ? { folderError: f.error } : {}) };
       })}
       folders={kept && { onChoose: (p) => void kept.choose(p), onCheck: (p) => void kept.check(p), onForget: (p) => void kept.forget(p) }}
+      sources={{ byId: state.sources, onAdd: (source, files) => void addExport(source, files) }}
+      onCloseAsk={
+        askClosed || state.loading || photoCount >= FEW_PHOTOS
+          ? undefined
+          : () => {
+              photoAsk?.close();
+              setAskClosed(true);
+            }
+      }
       recipients={recipients}
       onAddFiles={addFiles}
       reassurance={historyStore ? reassurance(history, localDateKey(new Date(now()))) : null}

@@ -69,6 +69,7 @@ import { recipientSections } from "./parties";
 import { captureDate, cropSquare, downscale, type CropArea } from "./photo-file";
 import { useBrowserFolders } from "./daily5/browser-folders";
 import { localNudges } from "./nudges/local-nudges";
+import { localPhotoAsk } from "./daily5/photo-ask";
 import { localSendHistory, type SendHistoryStore } from "./daily5/reassure";
 import { localPlans } from "./plans/local-plans";
 import { duePlan, type Plan, type PlanStore } from "./plans/plans";
@@ -370,6 +371,7 @@ export function AppClient({
   const [inviteService] = useState(circleInvites);
   const [profileStore] = useState(() => profile(data.storageSuffix));
   const [nudgesSaved] = useState(() => nudgeStore(data.storageSuffix));
+  const [photoAsk] = useState(() => localPhotoAsk(data.storageSuffix));
   const [sendsSaved] = useState(() => sendHistory(data.storageSuffix));
   const [plansSaved] = useState(() => planStore(data.storageSuffix));
   const plans = usePlans(plansSaved);
@@ -646,7 +648,7 @@ export function AppClient({
         />
       );
     case "Daily 5":
-      return <Daily5Client store={store} track={trackStoreWork} now={now} hasFace={hasFace} decode={decode} folders={folders} history={sendsSaved} sheetText={shared && PHOTO_TEXT} plans={{ list: plans.state.plans, nameOf: planName }} recipients={recipients} dispatch={dispatch} nav={nav} gifts={giftDeps} drops={{ directory: data.directory, mail: mailService, share: shareService, friends: data.friends, placements: circle.placements }} />;
+      return <Daily5Client store={store} track={trackStoreWork} now={now} hasFace={hasFace} decode={decode} folders={folders} history={sendsSaved} photoAsk={photoAsk} sheetText={shared && PHOTO_TEXT} plans={{ list: plans.state.plans, nameOf: planName }} recipients={recipients} dispatch={dispatch} nav={nav} gifts={giftDeps} drops={{ directory: data.directory, mail: mailService, share: shareService, friends: data.friends, placements: circle.placements }} />;
     case "Archive":
       return <ArchiveClient data={viewerData} now={now} store={archive} track={trackArchiveWork} readCapture={readCapture} decode={decode} nav={nav} onOpenChat={openChat} />;
     case "Messages":
