@@ -2,6 +2,11 @@ import type { Party } from "../home/types";
 
 export type PoolId = "mine" | "family";
 
+/** Services whose export can be added (docs/specs/photo-sources.md). Their photos join My photos. */
+export type SourceId = "snapchat" | "google" | "facebook" | "instagram";
+export type SourceView = { count: number; progress?: { done: number; total: number }; /** The files are being opened. */ opening?: boolean; /** What the last import did. */ note?: string };
+export type Sources = { byId: Record<SourceId, SourceView>; onAdd: (source: SourceId, files: File[]) => void };
+
 export type Daily5Card = { id: string; src: string; alt: string; dateLabel: string; /** Your plan for a photo like this (docs/specs/plans.md, PLAN-5): who, and the button's words. */ plan?: { to: string; label: string } };
 
 export type PoolView = {

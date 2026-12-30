@@ -1,42 +1,28 @@
-# Photo sources — TODO
+# Photo sources
 
-> **Status: TODO, not built.** The plan from `docs/adr/0003-photo-sources.md`. Nothing here exists in the app yet, there are no tests for it, and the rows carry no spec IDs. When a branch builds a part, its items become numbered rows (`SRC-1`, …) with a failing test, in the same PR as the code. Today's pools and pickers are `docs/specs/daily5.md` (D5-2, D5-14).
+Where Daily 5's photos come from beyond the camera roll: Snap Memories, Google Photos, Facebook, Instagram, and the family's
+computer. The why is `docs/adr/0003-photo-sources.md`; the pools themselves are `docs/specs/daily5.md` (D5-2, D5-14).
+Tests: `tests/daily5/photo-sources.test.tsx`, `tests/daily5/export-photos.test.ts`.
 
-## Why it's asked
+| ID | Behaviour |
+|----|-----------|
+| SRC-1 | **Four options.** Below the polaroids, in this order: My photos, Family folder, Snap Memories, Other. My photos and Family folder keep their pickers (D5-2). Snap Memories has its photo count and "Show me how" ("Add more" once it has photos). |
+| SRC-2 | **Other.** "See all" opens Google Photos, Facebook and Instagram, each with its photo count or "Show me how". Closed, it shows their total. |
+| SRC-3 | **Guides.** Each opens a sheet: what happens, how long it takes, numbered steps in plain words with a link to the service, then "Add my files" (any number of `.zip`) and, smaller, "They’re already unzipped into a folder" (Safari on a Mac unzips by itself). It says to do this on the device you use Now & Then on, because the photos stay there. Every step comes from the service's own help page, which is linked with the date it was last checked. While adding, it says how far along it is; then what happened (SRC-7). |
+| SRC-4 | **Read on the device.** Zips are read as they came, every part together, without loading a whole one into memory; zip64 (over 4 GB) works. Nothing is uploaded. A file that isn't a zip, or was cut off, is counted as one that couldn't be opened, and the rest still go in. |
+| SRC-5 | **What goes in.** Photos only, into the My photos pool (so the 3 + 2 split holds, D5-6), remembering their source and counted under it, not under My photos. At most 1,000 at a time, picked at random; adding the same files again brings in more, never the same photo twice (same name and size). Left out: videos, Snapchat's caption layers (`-overlay`), the trash, and photos from messages, which other people may have sent. The browser is asked to keep the photos when the device runs low. |
+| SRC-6 | **Real dates only.** A photo's date comes from the export: the day in Snapchat's file name, Google's record beside each photo (`photoTakenTime`, also when it's in another part or its name was cut), or Facebook and Instagram's JSON list (when it was posted); else its EXIF (D5-4). A zip's own dates are the day the export was made, so they're never used: a photo with no real date is left out and counted. |
+| SRC-7 | **What happened, plainly.** How many were added, how many are left to bring in, and how many were left out and why. Special cases: already have them all; no photos in there; Facebook or Instagram without JSON ("choose JSON as the format"); the device is out of room (it stops, keeping what it added). |
+| SRC-8 | **Family photos.** Family folder's "Show me how" asks where they are: a Mac to an iPhone (AirDrop), Windows or an Android phone (your own Google Photos), or someone else has them (an iCloud shared album). Each has its steps and ends in "Choose photos", which adds to Family folder. It says that photos chosen on the family computer itself stay on that computer. |
+| SRC-9 | **Asking once.** With fewer than 50 photos, a card above the polaroids says "Some of your best memories aren’t in your camera roll.", and "Add your photos" goes to the four options. Closing it is for good. |
 
-- The first time you open Daily 5 with fewer than about 50 photos, a card sits above the polaroids: "Most of your best memories aren't on this phone." with a line on why ("The family computer, Snapchat, old albums. Bring them in once, and Daily 5 finds them for you.") and "Add your photos". It stays until you've added a source or close it.
-- One reminder, about a week later, if you still have only a few photos. Never again after that.
-- Wording TODO(design).
+Not checked against a real export yet: the layouts come from the services' help pages and other people's tools.
+`TODO(re-evaluate when someone has a real export of each): run it through readExport and fix what differs.`
 
-## Your photo sources
+## Not built — TODO
 
-A screen, reached from the card and from Daily 5's pools, listing each source with what it is, how long it takes, and whether it's set up ("1,240 photos · added Dec 21"):
-
-| Source | Goes to | What you do |
-| --- | --- | --- |
-| This phone's photos | My photos | Pick photos (the guide shows how to select many at once). The iPhone app later reads the camera roll directly. |
-| Family computer | Family folder | "Bring them to my phone" or "Use a shared album" (below). |
-| Snapchat Memories | My photos | Export from Snapchat, then add the zip files. |
-| Google Photos | My photos | Google Takeout, then add the zip files. |
-| Facebook / Instagram | My photos | "Download your information", then add the zip files. |
-
-Each source can be removed, with all its photos.
-
-## Guides
-
-- Each guide is a few numbered steps in plain words with pictures, says how long it takes, and ends in one button.
-- Waiting steps say so: "Snapchat emails you a link when it's ready. That can take a few days." With the app open on that day, a gentle note can remind you (only if you asked: "Remind me in 2 days").
-- Each guide records when its steps were last checked against the service's own help pages.
-- **Snapchat** (to check against Snapchat's help before shipping): Settings → My Data → turn on "Export your Memories" → All time → Submit → open the email → download every part (big libraries come as several zips of about 2 GB) → add them all here at once.
-
-## Reading exports
-
-- You add the zip files as they came; the app reads them in the browser. Nothing is unzipped by you and nothing is uploaded.
-- Photos only (jpg, png, heic where the browser can read it); videos are skipped and counted ("312 videos skipped").
-- A photo's date: its EXIF date (D5-4), else the date in the export's own records (Snapchat's and Google's JSON), else the file's date, marked `fileDated`.
-- Up to 2,000 photos per source are kept on the device, picked at random; "Bring in more" picks again. Duplicates are skipped (D5-2).
-
-## Family computer
-
-- **Bring them to my phone** (needs sign-in, `docs/specs/accounts.md`): on that computer, open Now & Then, sign in, "Add this computer's photos", pick the Pictures folder (the guide shows where it is on Windows and on a Mac). Up to 1,000 photos, picked at random, go to your account as small private copies. Your phone's Family folder gets them. "Bring over more" picks again; "Remove from my account" deletes them from the server. Only you ever see them.
-- **Use a shared album**: a guide for an iCloud shared album and for a Google Photos shared album, ending with adding it on your phone like any source. Nothing is uploaded by us.
+- **Bring them to my phone** (needs sign-in and photo storage on): open Now & Then on the family computer, sign in, pick the Pictures folder; up to 1,000 small private copies go to your account for your phone's Family folder, and one button removes them. Until then SRC-8 is how photos get across.
+- **Removing a source** with all its photos. Chats and the day's five point at photos on the device, so they need to survive it.
+- **Snapchat captions and stickers** (the `-overlay` layer) drawn onto the photo.
+- **One reminder** about a week later if there are still only a few photos, and "Remind me in 2 days" while waiting for an export.
+- Pictures in the guides. TODO(design): the four options, the card and the guides aren't in the designer's files.
